@@ -42,6 +42,16 @@ const resultsList = document.getElementById("resultsList");
 const clearLibraryButton =
     document.getElementById("clearLibraryButton");
 
+// Study Assistant elements
+const studyDocument = document.getElementById("studyDocument");
+const summarizeButton = document.getElementById("summarizeButton");
+const topicsButton = document.getElementById("topicsButton");
+const testButton = document.getElementById("testButton");
+const customTopic = document.getElementById("customTopic");
+const saveTopicButton = document.getElementById("saveTopicButton");
+const studyStatus = document.getElementById("studyStatus");
+const studyOutput = document.getElementById("studyOutput");
+
 // -----------------------------------------------------
 // 3. INITIALIZE APPLICATION
 // -----------------------------------------------------
@@ -58,6 +68,7 @@ async function initializeApp() {
         }
 
         await refreshLibrary();
+        await refreshStudyDocumentOptions();
 
         setStatus(
             uploadStatus,
@@ -91,11 +102,9 @@ function openDatabase() {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
 
         request.onupgradeneeded = function (event) {
-
             const db = event.target.result;
 
             if (!db.objectStoreNames.contains(STORE_NAME)) {
-
                 const store = db.createObjectStore(STORE_NAME, {
                     keyPath: "id"
                 });
@@ -111,7 +120,6 @@ function openDatabase() {
         };
 
         request.onsuccess = () => resolve(request.result);
-
         request.onerror = () => reject(request.error);
 
         request.onblocked = () => {
@@ -126,7 +134,6 @@ function openDatabase() {
 
 function getAllDocuments() {
     return new Promise((resolve, reject) => {
-
         const transaction = database.transaction(
             STORE_NAME,
             "readonly"
@@ -143,7 +150,6 @@ function getAllDocuments() {
 
 function saveDocument(documentData) {
     return new Promise((resolve, reject) => {
-
         const transaction = database.transaction(
             STORE_NAME,
             "readwrite"
@@ -160,7 +166,6 @@ function saveDocument(documentData) {
 
 function deleteAllDocuments() {
     return new Promise((resolve, reject) => {
-
         const transaction = database.transaction(
             STORE_NAME,
             "readwrite"
@@ -195,7 +200,6 @@ folderInput.addEventListener("change", async function () {
 });
 
 clearLibraryButton.addEventListener("click", async function () {
-
     if (isProcessing) {
         setStatus(uploadStatus, "Please wait until processing finishes.");
         return;
@@ -210,6 +214,7 @@ clearLibraryButton.addEventListener("click", async function () {
     try {
         await deleteAllDocuments();
         await refreshLibrary();
+        await refreshStudyDocumentOptions();
 
         resultsList.replaceChildren();
 
@@ -221,12 +226,10 @@ clearLibraryButton.addEventListener("click", async function () {
         resultCount.textContent = "0";
 
         setStatus(uploadStatus, "Your document library has been cleared.");
-
         setStatus(searchMessage, "Enter a search term to get started.");
 
     } catch (error) {
         console.error(error);
-
         setStatus(uploadStatus, "Could not clear the library.");
     }
 });
@@ -236,11 +239,12 @@ clearLibraryButton.addEventListener("click", async function () {
 // -----------------------------------------------------
 
 function setStatus(element, message) {
-    element.textContent = message;
+    if (element) {
+        element.textContent = message;
+    }
 }
 
 function showEmptyState(container, message) {
-
     const wrapper = document.createElement("div");
     wrapper.className = "empty-state";
 
@@ -248,7 +252,6 @@ function showEmptyState(container, message) {
     paragraph.textContent = message;
 
     wrapper.appendChild(paragraph);
-
     container.replaceChildren(wrapper);
 }
 
@@ -257,7 +260,6 @@ function showEmptyState(container, message) {
 // -----------------------------------------------------
 
 async function handleFiles(fileCollection) {
-
     if (isProcessing) {
         setStatus(uploadStatus, "Please wait for current indexing to finish.");
         return;
@@ -277,9 +279,7 @@ async function handleFiles(fileCollection) {
     let failed = 0;
 
     try {
-
         for (let i = 0; i < files.length; i++) {
-
             const file = files[i];
 
             setStatus(
@@ -288,14 +288,12 @@ async function handleFiles(fileCollection) {
             );
 
             try {
-
                 const outcome = await processFile(file);
 
                 if (outcome === "saved") processed++;
                 else if (outcome === "skipped") skipped++;
 
             } catch (error) {
-
                 failed++;
 
                 console.error(
@@ -307,6 +305,7 @@ async function handleFiles(fileCollection) {
         }
 
         await refreshLibrary();
+        await refreshStudyDocumentOptions();
 
         setStatus(
             uploadStatus,
@@ -314,7 +313,6 @@ async function handleFiles(fileCollection) {
         );
 
     } finally {
-
         isProcessing = false;
 
         fileInput.disabled = false;
@@ -327,7 +325,6 @@ async function handleFiles(fileCollection) {
 // -----------------------------------------------------
 
 function getExtension(filename) {
-
     const index = filename.lastIndexOf(".");
 
     if (index === -1) return "";
@@ -336,7 +333,6 @@ function getExtension(filename) {
 }
 
 function isSupportedFile(filename) {
-
     const supported = [
         "pdf",
         "docx",
@@ -357,7 +353,6 @@ function isSupportedFile(filename) {
 // -----------------------------------------------------
 
 async function calculateFileHash(file) {
-
     if (!window.crypto || !window.crypto.subtle) {
         throw new Error("Secure hashing is unavailable.");
     }
@@ -379,11 +374,9 @@ async function calculateFileHash(file) {
 // -----------------------------------------------------
 
 async function extractText(file) {
-
     const extension = getExtension(file.name);
 
     switch (extension) {
-
         case "pdf":
             return await extractPDFText(file);
 
@@ -409,7 +402,6 @@ async function extractText(file) {
 // -----------------------------------------------------
 
 async function extractPDFText(file) {
-
     if (!window.pdfjsLib) {
         throw new Error("PDF.js could not be loaded.");
     }
@@ -427,9 +419,7 @@ async function extractPDFText(file) {
         pageNumber <= pdf.numPages;
         pageNumber++
     ) {
-
         const page = await pdf.getPage(pageNumber);
-
         const textContent = await page.getTextContent();
 
         const pageText = textContent.items
@@ -448,7 +438,6 @@ async function extractPDFText(file) {
 // -----------------------------------------------------
 
 async function extractDOCXText(file) {
-
     if (!window.mammoth) {
         throw new Error("DOCX extraction library unavailable.");
     }
@@ -467,7 +456,6 @@ async function extractDOCXText(file) {
 // -----------------------------------------------------
 
 async function processFile(file) {
-
     if (!isSupportedFile(file.name)) {
         return "skipped";
     }
@@ -477,7 +465,6 @@ async function processFile(file) {
     }
 
     const hash = await calculateFileHash(file);
-
     const existingDocuments = await getAllDocuments();
 
     const duplicate = existingDocuments.some(
@@ -489,20 +476,13 @@ async function processFile(file) {
     const text = await extractText(file);
 
     const documentData = {
-
         id: hash,
         hash: hash,
-
         name: file.name,
-
         path: file.webkitRelativePath || file.name,
-
         extension: getExtension(file.name),
-
         size: file.size,
-
         text: text,
-
         indexedAt: new Date().toISOString()
     };
 
@@ -516,7 +496,6 @@ async function processFile(file) {
 // -----------------------------------------------------
 
 async function refreshLibrary() {
-
     if (!database) return;
 
     const documents = await getAllDocuments();
@@ -526,11 +505,9 @@ async function refreshLibrary() {
     );
 
     documentCount.textContent = String(documents.length);
-
     libraryList.replaceChildren();
 
     if (documents.length === 0) {
-
         showEmptyState(
             libraryList,
             "Your library is empty. Select documents above to get started."
@@ -540,7 +517,6 @@ async function refreshLibrary() {
     }
 
     for (const documentData of documents) {
-
         const card = document.createElement("article");
         card.className = "document-card";
 
@@ -558,7 +534,6 @@ async function refreshLibrary() {
             `${documentData.extension.toUpperCase()}`;
 
         card.append(heading, path, details);
-
         libraryList.appendChild(card);
     }
 }
@@ -568,15 +543,12 @@ async function refreshLibrary() {
 // -----------------------------------------------------
 
 async function performSearch() {
-
     const query = searchInput.value.trim();
 
     if (!query) {
-
         setStatus(searchMessage, "Please enter a search query.");
 
         resultsList.replaceChildren();
-
         resultCount.textContent = "0";
 
         showEmptyState(
@@ -590,18 +562,15 @@ async function performSearch() {
     searchButton.disabled = true;
 
     try {
-
         const documents = await getAllDocuments();
 
         if (documents.length === 0) {
-
             showEmptyState(
                 resultsList,
                 "Upload documents before searching."
             );
 
             resultCount.textContent = "0";
-
             setStatus(searchMessage, "Your document library is empty.");
 
             return;
@@ -610,11 +579,9 @@ async function performSearch() {
         let matches = [];
 
         if (contentSearch.checked) {
-
             // SEMANTIC SEARCH USING SENTENCE TRANSFORMERS
 
             if (typeof window.semanticSearchDocuments === "function") {
-
                 setStatus(
                     searchMessage,
                     "Loading AI model and searching by meaning. First search may take longer..."
@@ -633,14 +600,12 @@ async function performSearch() {
                 }));
 
             } else {
-
                 throw new Error(
                     "Semantic search module is not loaded."
                 );
             }
 
         } else {
-
             // FILENAME SEARCH
 
             const lowerQuery = query.toLowerCase();
@@ -659,7 +624,6 @@ async function performSearch() {
         displaySearchResults(matches, query);
 
     } catch (error) {
-
         console.error("Search failed:", error);
 
         setStatus(
@@ -668,7 +632,6 @@ async function performSearch() {
         );
 
     } finally {
-
         searchButton.disabled = false;
     }
 }
@@ -678,17 +641,11 @@ async function performSearch() {
 // -----------------------------------------------------
 
 function displaySearchResults(matches, query) {
-
     resultsList.replaceChildren();
-
     resultCount.textContent = String(matches.length);
 
     if (matches.length === 0) {
-
-        setStatus(
-            searchMessage,
-            "No matching documents found."
-        );
+        setStatus(searchMessage, "No matching documents found.");
 
         showEmptyState(
             resultsList,
@@ -704,7 +661,6 @@ function displaySearchResults(matches, query) {
     );
 
     for (const match of matches) {
-
         const documentData = match.document;
 
         const card = document.createElement("article");
@@ -725,18 +681,13 @@ function displaySearchResults(matches, query) {
         );
 
         const similarity = document.createElement("p");
-
         similarity.className = "similarity-score";
 
         if (match.semantic) {
-
             similarity.textContent =
                 `Semantic Similarity: ${match.score}%`;
-
         } else {
-
-            similarity.textContent =
-                "Filename Match";
+            similarity.textContent = "Filename Match";
         }
 
         card.append(
@@ -755,7 +706,6 @@ function displaySearchResults(matches, query) {
 // -----------------------------------------------------
 
 function createSnippet(text, query) {
-
     const normalizedText = text
         .replace(/\s+/g, " ")
         .trim();
@@ -774,7 +724,6 @@ function createSnippet(text, query) {
     let firstPosition = -1;
 
     for (const term of terms) {
-
         const position = lowerText.indexOf(term);
 
         if (
@@ -789,7 +738,6 @@ function createSnippet(text, query) {
     }
 
     if (firstPosition === -1) {
-
         return normalizedText.slice(0, 250) +
             (normalizedText.length > 250 ? "..." : "");
     }
@@ -813,7 +761,6 @@ function createSnippet(text, query) {
 // -----------------------------------------------------
 
 function formatFileSize(bytes) {
-
     if (!bytes) return "0 Bytes";
 
     const units = [
@@ -833,3 +780,318 @@ function formatFileSize(bytes) {
         units[index]
     );
 }
+
+// -----------------------------------------------------
+// 20. STUDY ASSISTANT — DOCUMENT SELECTOR
+// -----------------------------------------------------
+
+async function refreshStudyDocumentOptions() {
+    if (!studyDocument || !database) return;
+
+    try {
+        const documents = await getAllDocuments();
+
+        documents.sort((a, b) =>
+            a.name.localeCompare(b.name)
+        );
+
+        const previouslySelected = studyDocument.value;
+        studyDocument.replaceChildren();
+
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = documents.length
+            ? "Choose an indexed document"
+            : "No indexed documents yet";
+
+        studyDocument.appendChild(placeholder);
+
+        for (const doc of documents) {
+            const option = document.createElement("option");
+            option.value = doc.id;
+            option.textContent = doc.name;
+            studyDocument.appendChild(option);
+        }
+
+        if (documents.some(doc => doc.id === previouslySelected)) {
+            studyDocument.value = previouslySelected;
+        }
+
+    } catch (error) {
+        console.error("Could not load Study Assistant documents:", error);
+        setStatus(studyStatus, "Could not load indexed documents.");
+    }
+}
+
+async function getSelectedStudyDocument() {
+    if (!database) {
+        throw new Error("Document storage is not ready yet.");
+    }
+
+    if (!studyDocument || !studyDocument.value) {
+        throw new Error("Choose a document first.");
+    }
+
+    const documents = await getAllDocuments();
+
+    const selected = documents.find(
+        doc => doc.id === studyDocument.value
+    );
+
+    if (!selected) {
+        throw new Error("That document is no longer in your library.");
+    }
+
+    const text = String(selected.text || "").trim();
+
+    if (!text) {
+        throw new Error("No readable text was extracted from this document.");
+    }
+
+    return {
+        ...selected,
+        text
+    };
+}
+
+// -----------------------------------------------------
+// 21. STUDY ASSISTANT — TEXT HELPERS
+// -----------------------------------------------------
+
+function splitStudySentences(text) {
+    return text
+        .replace(/\s+/g, " ")
+        .split(/(?<=[.!?])\s+/)
+        .map(sentence => sentence.trim())
+        .filter(sentence => sentence.length > 25);
+}
+
+function getStudyWords(text) {
+    const stopWords = new Set([
+        "about", "above", "after", "again", "against", "also", "among",
+        "because", "been", "before", "being", "below", "between", "both",
+        "could", "does", "doing", "during", "each", "from", "further",
+        "have", "having", "here", "into", "just", "more", "most", "other",
+        "over", "same", "should", "some", "such", "than", "that", "their",
+        "them", "then", "there", "these", "they", "this", "those", "through",
+        "under", "until", "very", "were", "what", "when", "where", "which",
+        "while", "with", "would", "your", "and", "are", "but", "for", "not",
+        "the", "you", "was", "will", "can", "has", "had", "its", "our",
+        "out", "use", "using", "used", "who", "why", "how", "all", "any",
+        "per", "one", "two", "may", "might", "shall", "etc"
+    ]);
+
+    const words = text.toLowerCase().match(/[a-z][a-z0-9-]{2,}/g) || [];
+
+    return words.filter(word => !stopWords.has(word));
+}
+
+function rankStudySentences(text) {
+    const sentences = splitStudySentences(text);
+
+    if (!sentences.length) {
+        return [];
+    }
+
+    const frequencies = new Map();
+
+    for (const word of getStudyWords(text)) {
+        frequencies.set(word, (frequencies.get(word) || 0) + 1);
+    }
+
+    return sentences.map((sentence, index) => {
+        const words = getStudyWords(sentence);
+
+        const score = words.reduce(
+            (total, word) => total + (frequencies.get(word) || 0),
+            0
+        ) / Math.max(words.length, 1);
+
+        return {
+            sentence,
+            index,
+            score
+        };
+    });
+}
+
+// -----------------------------------------------------
+// 22. STUDY ASSISTANT — SUMMARY
+// -----------------------------------------------------
+
+function makeStudySummary(text) {
+    const ranked = rankStudySentences(text);
+
+    if (!ranked.length) {
+        return "The document does not contain enough readable sentences to create a summary.";
+    }
+
+    const wantedCount = Math.min(
+        6,
+        Math.max(3, Math.ceil(ranked.length * 0.2))
+    );
+
+    const selected = [...ranked]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, wantedCount)
+        .sort((a, b) => a.index - b.index);
+
+    return "Study summary (extractive):\n\n" +
+        selected.map(item => "• " + item.sentence).join("\n\n") +
+        "\n\nThis summary selects important-looking sentences from the document. Verify it against the original.";
+}
+
+// -----------------------------------------------------
+// 23. STUDY ASSISTANT — EXAM TOPICS
+// -----------------------------------------------------
+
+function makeStudyTopics(text) {
+    const words = getStudyWords(text);
+    const counts = new Map();
+
+    for (const word of words) {
+        counts.set(word, (counts.get(word) || 0) + 1);
+    }
+
+    const topics = [...counts.entries()]
+        .filter(([, count]) => count > 1)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 12)
+        .map(([word, count]) => `${word} — mentioned ${count} times`);
+
+    if (!topics.length) {
+        return "I couldn't identify repeated key terms. Try a longer document with selectable text.";
+    }
+
+    return "Possible exam topics / key terms:\n\n" +
+        topics.map((topic, index) => `${index + 1}. ${topic}`).join("\n") +
+        "\n\nThese are keyword-based suggestions, not a guaranteed exam-topic prediction.";
+}
+
+// -----------------------------------------------------
+// 24. STUDY ASSISTANT — PRACTICE QUESTIONS
+// -----------------------------------------------------
+
+function makePracticeQuestions(text) {
+    const ranked = rankStudySentences(text);
+
+    if (!ranked.length) {
+        return "There isn't enough readable sentence text to create practice questions.";
+    }
+
+    const selected = [...ranked]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+        .sort((a, b) => a.index - b.index);
+
+    const questions = selected.map((item, index) => {
+        const sentence = item.sentence.replace(/[.!?]+$/, "");
+
+        return `${index + 1}. Explain this statement in your own words:\n   “${sentence}.”`;
+    });
+
+    return "Practice questions:\n\n" +
+        questions.join("\n\n") +
+        "\n\nUse the selected document to check your answers.";
+}
+
+// -----------------------------------------------------
+// 25. STUDY ASSISTANT — BUTTON ACTIONS
+// -----------------------------------------------------
+
+async function runStudyAction(action) {
+    try {
+        setStatus(studyStatus, "Reading the selected document…");
+
+        const selected = await getSelectedStudyDocument();
+
+        studyOutput.textContent = action(selected.text);
+
+        setStatus(studyStatus, `Finished using: ${selected.name}`);
+
+    } catch (error) {
+        if (studyOutput) {
+            studyOutput.textContent = "";
+        }
+
+        setStatus(
+            studyStatus,
+            error.message || "Study Assistant could not complete the request."
+        );
+    }
+}
+
+if (summarizeButton) {
+    summarizeButton.addEventListener("click", () => {
+        runStudyAction(makeStudySummary);
+    });
+}
+
+if (topicsButton) {
+    topicsButton.addEventListener("click", () => {
+        runStudyAction(makeStudyTopics);
+    });
+}
+
+if (testButton) {
+    testButton.addEventListener("click", () => {
+        runStudyAction(makePracticeQuestions);
+    });
+}
+
+// -----------------------------------------------------
+// 26. STUDY ASSISTANT — SEARCH CUSTOM TOPIC
+// -----------------------------------------------------
+
+if (saveTopicButton) {
+    saveTopicButton.addEventListener("click", async () => {
+        const topic = customTopic ? customTopic.value.trim() : "";
+
+        if (!topic) {
+            setStatus(studyStatus, "Enter a topic or question first.");
+            return;
+        }
+
+        try {
+            const selected = await getSelectedStudyDocument();
+            const query = topic.toLowerCase();
+            const sentences = splitStudySentences(selected.text);
+
+            const matches = sentences.filter(sentence =>
+                sentence.toLowerCase().includes(query)
+            );
+
+            if (matches.length) {
+                studyOutput.textContent =
+                    `Information related to "${topic}" in ${selected.name}:\n\n` +
+                    matches
+                        .slice(0, 8)
+                        .map(sentence => "• " + sentence)
+                        .join("\n\n");
+            } else {
+                studyOutput.textContent =
+                    `No exact mention of "${topic}" was found in ${selected.name}. Try a shorter keyword or a related term.`;
+            }
+
+            setStatus(studyStatus, "Search of the selected document is complete.");
+
+        } catch (error) {
+            if (studyOutput) {
+                studyOutput.textContent = "";
+            }
+
+            setStatus(
+                studyStatus,
+                error.message || "Could not search the selected document."
+            );
+        }
+    });
+}
+
+// -----------------------------------------------------
+// 27. STUDY ASSISTANT — STARTUP
+// -----------------------------------------------------
+
+// Study Assistant uses text indexed in this browser.
+// It does not send document content to an online AI service.
+// Summary, topic suggestions, and questions are keyword-based.
