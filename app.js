@@ -1,7 +1,7 @@
 
 /* =========================================================
    DOCUFIND AI — APP.JS
-   Improved local processing version
+   Local Processing + OCR Version
    ========================================================= */
 
 (() => {
@@ -73,6 +73,10 @@
     let lastExamResults = null;
 
     let selectedFilesPanel = null;
+
+    // OCR worker reused for multiple images and PDF pages.
+    let ocrWorker = null;
+    let ocrWorkerPromise = null;
 
     /* =====================================================
        GENERAL HELPERS
@@ -218,8 +222,140 @@
     }
 
     /* =====================================================
-       FILE TEXT EXTRACTION
+       OCR — TESSERACT.JS
        ===================================================== */
+
+    async function getOCRWorker() {
+        if (!window.Tesseract) {
+            throw new Error(
+                "Tesseract OCR did not load. Check your internet connection and refresh the page."
+            );
+        }
+
+        if (ocrWorker) {
+            return ocrWorker;
+        }
+
+        if (!ocrWorkerPromise) {
+            ocrWorkerPromise = window.Tesseract
+                .createWorker("eng")
+                .then(worker => {
+                    ocrWorker = worker;
+                    return worker;
+                })
+                .catch(error => {
+                    ocrWorkerPromise = null;
+                    throw error;
+                });
+        }
+
+        return ocrWorkerPromise;
+    }
+
+    async function recognizeImageText(imageSource) {
+        const worker = await getOCRWorker();
+
+        const result = await worker.recognize(imageSource);
+
+        return result.data.text || "";
+    }
+
+    /* =====================================================
+       IMAGE OCR — JPG, JPEG, PNG
+       ===================================================== */
+
+    async function extractImageOCR(file) {
+        let canvas = null;
+        let imageBitmap = null;
+        let objectURL = null;
+
+        try {
+            canvas = document.createElement("canvas");
+
+            if ("createImageBitmap" in window) {
+                imageBitmap = await createImageBitmap(file);
+
+                canvas.width = imageBitmap.width;
+                canvas.height = imageBitmap.height;
+
+                const context = canvas.getContext("2d");
+
+                context.drawImage(imageBitmap, 0, 0);
+
+            } else {
+                objectURL = URL.createObjectURL(file);
+
+                const image = new Image();
+
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = reject;
+                    image.src = objectURL;
+                });
+
+                canvas.width = image.naturalWidth;
+                canvas.height = image.naturalHeight;
+
+                const context = canvas.getContext("2d");
+
+                context.drawImage(image, 0, 0);
+            }
+
+            return (
+                await recognizeImageText(canvas)
+            ).trim();
+
+        } finally {
+            if (imageBitmap) {
+                imageBitmap.close();
+            }
+
+            if (objectURL) {
+                URL.revokeObjectURL(objectURL);
+            }
+
+            if (canvas) {
+                canvas.width = 0;
+                canvas.height = 0;
+            }
+        }
+    }
+
+    /* =====================================================
+       PDF OCR — SCANNED PDF PAGES
+       ===================================================== */
+
+    async function extractPDFPageOCR(page) {
+        const viewport = page.getViewport({
+            scale: 1.6
+        });
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+            throw new Error(
+                "Could not create a canvas for PDF OCR."
+            );
+        }
+
+        try {
+            await page.render({
+                canvasContext: context,
+                viewport
+            }).promise;
+
+            return await recognizeImageText(canvas);
+
+        } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+        }
+    }
 
     async function extractPDF(file) {
         if (!window.pdfjsLib) {
@@ -242,17 +378,38 @@
             pageNumber++
         ) {
             const page = await pdf.getPage(pageNumber);
+
             const content = await page.getTextContent();
 
-            const pageText = content.items
+            const nativeText = content.items
                 .map(item => item.str || "")
-                .join(" ");
+                .join(" ")
+                .trim();
 
-            pages.push(pageText);
+            if (nativeText.length < 30) {
+                setStatus(
+                    els.uploadStatus,
+                    `OCR reading scanned PDF page ${pageNumber} of ${pdf.numPages}...`
+                );
+
+                const ocrText = await extractPDFPageOCR(page);
+
+                pages.push(
+                    ocrText.trim() ||
+                    `[No readable text found on PDF page ${pageNumber}]`
+                );
+
+            } else {
+                pages.push(nativeText);
+            }
         }
 
         return pages.join("\n\n");
     }
+
+    /* =====================================================
+       OTHER FILE EXTRACTION
+       ===================================================== */
 
     async function extractDOCX(file) {
         if (!window.mammoth) {
@@ -277,6 +434,15 @@
 
         if (extension === "docx") {
             return extractDOCX(file);
+        }
+
+        if (["jpg", "jpeg", "png"].includes(extension)) {
+            setStatus(
+                els.uploadStatus,
+                `Reading image text using OCR: ${file.name}...`
+            );
+
+            return extractImageOCR(file);
         }
 
         return file.text();
@@ -397,11 +563,17 @@
         els.libraryList.innerHTML = documents.map(doc => {
             const isPDF = getExtension(doc.name) === "pdf";
 
+            const isImage = [
+                "jpg", "jpeg", "png"
+            ].includes(getExtension(doc.name));
+
             const selected = getSelectedDocuments().some(
                 item => String(item.id) === String(doc.id)
             );
 
-            const sizeKB = (Number(doc.size || 0) / 1024).toFixed(1);
+            const sizeKB = (
+                Number(doc.size || 0) / 1024
+            ).toFixed(1);
 
             return `
                 <article class="library-item">
@@ -437,6 +609,10 @@
                             characters indexed
                         </p>
 
+                        ${isImage ? `
+                            <p><strong>Image OCR processed</strong></p>
+                        ` : ""}
+
                         <p>
                             File size: ${sizeKB} KB
                         </p>
@@ -445,13 +621,13 @@
 
                     <div class="library-item-actions">
 
-                        ${isPDF && doc.file ? `
+                        ${(isPDF || isImage) && doc.file ? `
                             <button
                                 type="button"
                                 class="button button-secondary"
-                                data-open-pdf="${escapeHTML(doc.id)}"
+                                data-open-file="${escapeHTML(doc.id)}"
                             >
-                                Open PDF
+                                Open File
                             </button>
                         ` : ""}
 
@@ -510,20 +686,23 @@
             `Processing ${files.length} file(s)...`
         );
 
+        const supported = [
+            "pdf",
+            "docx",
+            "txt",
+            "md",
+            "csv",
+            "json",
+            "html",
+            "htm",
+            "log",
+            "jpg",
+            "jpeg",
+            "png"
+        ];
+
         for (const file of files) {
             const extension = getExtension(file.name);
-
-            const supported = [
-                "pdf",
-                "docx",
-                "txt",
-                "md",
-                "csv",
-                "json",
-                "html",
-                "htm",
-                "log"
-            ];
 
             if (!supported.includes(extension)) {
                 skipped++;
@@ -553,7 +732,16 @@
                     type: file.type || extension,
                     size: file.size,
                     text: text || "",
-                    file: extension === "pdf" ? file : null,
+
+                    file: [
+                        "pdf",
+                        "jpg",
+                        "jpeg",
+                        "png"
+                    ].includes(extension)
+                        ? file
+                        : null,
+
                     notes: "",
                     addedAt: new Date().toISOString()
                 };
@@ -594,16 +782,16 @@
     }
 
     /* =====================================================
-       OPEN PDF
+       OPEN PDF / IMAGE
        ===================================================== */
 
-    function openPDF(documentId) {
+    function openFile(documentId) {
         const doc = getDocumentById(documentId);
 
         if (!doc || !doc.file) {
             setStatus(
                 els.uploadStatus,
-                "The original PDF file is unavailable in this browser. Upload it again to open it.",
+                "The original file is unavailable. Upload it again to open it.",
                 true
             );
 
@@ -800,7 +988,7 @@
     }
 
     /* =====================================================
-       STUDY ASSISTANT — TEXT PROCESSING
+       STUDY ASSISTANT
        ===================================================== */
 
     function getStudyText(documentsToStudy) {
@@ -843,15 +1031,16 @@ ${doc.text || ""}${notes}
             long: 22
         }[detail] || 12;
 
-        const selected = sentences.slice(0, amount);
-
-        return selected.map((sentence, index) =>
-            `${index + 1}. ${sentence}`
-        ).join("\n\n");
+        return sentences
+            .slice(0, amount)
+            .map((sentence, index) =>
+                `${index + 1}. ${sentence}`
+            )
+            .join("\n\n");
     }
 
     /* =====================================================
-       IMPROVED IMPORTANT TOPICS
+       IMPORTANT TOPICS
        ===================================================== */
 
     const TOPIC_STOP_WORDS = new Set([
@@ -869,10 +1058,10 @@ ${doc.text || ""}${notes}
         "out", "all", "any", "its", "his", "her", "she",
         "him", "has", "had", "how", "why", "who", "may",
         "might", "one", "two", "three", "first", "second",
-        "then", "now", "here", "there", "also", "thus",
-        "therefore", "example", "figure", "table", "page",
-        "chapter", "section", "following", "given", "known",
-        "according", "within", "without", "per", "etc"
+        "now", "here", "thus", "therefore", "example",
+        "figure", "table", "page", "chapter", "section",
+        "following", "given", "known", "according", "within",
+        "without", "per", "etc"
     ]);
 
     function cleanTopicWord(word) {
@@ -890,8 +1079,7 @@ ${doc.text || ""}${notes}
             .map(cleanTopicWord)
             .filter(word =>
                 word.length >= 4 &&
-                !TOPIC_STOP_WORDS.has(word) &&
-                !/^\d+$/.test(word)
+                !TOPIC_STOP_WORDS.has(word)
             );
     }
 
@@ -947,18 +1135,9 @@ ${doc.text || ""}${notes}
         const phraseFrequency = new Map();
 
         for (let i = 0; i < words.length - 1; i++) {
-            const first = words[i];
-            const second = words[i + 1];
+            const phrase = `${words[i]} ${words[i + 1]}`;
 
-            if (
-                first === second ||
-                first.length < 4 ||
-                second.length < 4
-            ) {
-                continue;
-            }
-
-            const phrase = `${first} ${second}`;
+            if (words[i] === words[i + 1]) continue;
 
             phraseFrequency.set(
                 phrase,
@@ -1020,27 +1199,27 @@ ${doc.text || ""}${notes}
                 .sort((a, b) => b[1] - a[1])
                 .slice(0, 10);
 
-            if (commonWords.length) {
-                output.push(
-                    "POSSIBLE IMPORTANT TERMS (NOT REPEATED)"
-                );
-                output.push("--------------------------------------");
-
-                commonWords.forEach(([word, count], index) => {
-                    output.push(
-                        `${index + 1}. ${word} — found ${count} time(s)`
-                    );
-                });
-            } else {
+            if (!commonWords.length) {
                 return "No clear topics could be extracted. Check whether the selected documents contain readable text.";
             }
+
+            output.push(
+                "POSSIBLE IMPORTANT TERMS (NOT REPEATED)"
+            );
+            output.push("--------------------------------------");
+
+            commonWords.forEach(([word, count], index) => {
+                output.push(
+                    `${index + 1}. ${word} — found ${count} time(s)`
+                );
+            });
         }
 
         output.push("");
         output.push("HOW TO USE THESE TOPICS");
         output.push("----------------------");
         output.push(
-            "Use these extracted terms and headings as revision clues. They are based on text frequency and document formatting, not an understanding of the subject. Check the original documents before treating them as important exam questions."
+            "These are revision clues based on text frequency and formatting, not an understanding of the subject. Check the original documents."
         );
 
         return output.join("\n");
@@ -1223,8 +1402,9 @@ ${doc.text || ""}${notes}
 
         if (!keywords.length) return null;
 
-        const answer = keywords
-            .sort((a, b) => b.length - a.length)[0];
+        const answer = [...keywords].sort(
+            (a, b) => b.length - a.length
+        )[0];
 
         const escapedAnswer = answer.replace(
             /[.*+?^${}()|[\]\\]/g,
@@ -1275,12 +1455,6 @@ ${doc.text || ""}${notes}
     }
 
     function createStatementQuestion(sentence, allSentences) {
-        /*
-           This question is deliberately kept for manual review.
-           The local extractor cannot safely create false statements
-           from arbitrary academic text.
-        */
-
         const otherSentences = allSentences.filter(
             item => item !== sentence
         );
@@ -2188,7 +2362,7 @@ ${doc.text || ""}${notes}
             "click",
             event => {
                 const openButton = event.target.closest(
-                    "[data-open-pdf]"
+                    "[data-open-file]"
                 );
 
                 const studyButton = event.target.closest(
@@ -2196,7 +2370,7 @@ ${doc.text || ""}${notes}
                 );
 
                 if (openButton) {
-                    openPDF(openButton.dataset.openPdf);
+                    openFile(openButton.dataset.openFile);
                 }
 
                 if (studyButton) {
