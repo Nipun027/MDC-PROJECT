@@ -1,7 +1,7 @@
 
 /* =========================================================
    DOCUFIND AI — APP.JS
-   Local processing version
+   Improved local processing version
    ========================================================= */
 
 (() => {
@@ -24,6 +24,7 @@
         resultsList: $("resultsList"),
         searchMessage: $("searchMessage"),
 
+        studySection: $("studySection"),
         studyDocument: $("studyDocument"),
         studyDetail: $("studyDetail"),
         summarizeButton: $("summarizeButton"),
@@ -62,7 +63,6 @@
 
     let db = null;
     let documents = [];
-    let searchResults = [];
 
     let examQuestions = [];
     let currentQuestionIndex = 0;
@@ -71,6 +71,8 @@
     let examSubmitted = false;
     let examReviewMode = false;
     let lastExamResults = null;
+
+    let selectedFilesPanel = null;
 
     /* =====================================================
        GENERAL HELPERS
@@ -102,14 +104,21 @@
     }
 
     function normalizeText(text = "") {
-        return String(text).toLowerCase().replace(/\s+/g, " ").trim();
+        return String(text)
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
     }
 
     function getDocumentById(id) {
-        return documents.find(doc => String(doc.id) === String(id));
+        return documents.find(
+            doc => String(doc.id) === String(id)
+        );
     }
 
     function getSelectedDocuments() {
+        if (!els.studyDocument) return [];
+
         const selectedIds = Array.from(
             els.studyDocument.selectedOptions
         ).map(option => option.value);
@@ -130,14 +139,6 @@
         return result;
     }
 
-    function safeTextPreview(text, limit = 250) {
-        const clean = String(text || "").replace(/\s+/g, " ").trim();
-
-        if (clean.length <= limit) return clean;
-
-        return clean.slice(0, limit) + "...";
-    }
-
     /* =====================================================
        INDEXED DB
        ===================================================== */
@@ -145,7 +146,9 @@
     function openDatabase() {
         return new Promise((resolve, reject) => {
             if (!window.indexedDB) {
-                reject(new Error("This browser does not support IndexedDB."));
+                reject(
+                    new Error("This browser does not support IndexedDB.")
+                );
                 return;
             }
 
@@ -168,8 +171,14 @@
 
     function getAllDocuments() {
         return new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, "readonly");
-            const request = transaction.objectStore(STORE_NAME).getAll();
+            const transaction = db.transaction(
+                STORE_NAME,
+                "readonly"
+            );
+
+            const request = transaction
+                .objectStore(STORE_NAME)
+                .getAll();
 
             request.onsuccess = () => resolve(request.result || []);
             request.onerror = () => reject(request.error);
@@ -178,9 +187,14 @@
 
     function saveDocument(documentData) {
         return new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, "readwrite");
+            const transaction = db.transaction(
+                STORE_NAME,
+                "readwrite"
+            );
 
-            transaction.objectStore(STORE_NAME).put(documentData);
+            transaction
+                .objectStore(STORE_NAME)
+                .put(documentData);
 
             transaction.oncomplete = () => resolve();
             transaction.onerror = () => reject(transaction.error);
@@ -189,9 +203,14 @@
 
     function deleteAllDocuments() {
         return new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, "readwrite");
+            const transaction = db.transaction(
+                STORE_NAME,
+                "readwrite"
+            );
 
-            transaction.objectStore(STORE_NAME).clear();
+            transaction
+                .objectStore(STORE_NAME)
+                .clear();
 
             transaction.oncomplete = () => resolve();
             transaction.onerror = () => reject(transaction.error);
@@ -204,14 +223,24 @@
 
     async function extractPDF(file) {
         if (!window.pdfjsLib) {
-            throw new Error("PDF support did not load. Refresh the page.");
+            throw new Error(
+                "PDF support did not load. Refresh the page."
+            );
         }
 
         const data = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data }).promise;
+
+        const pdf = await pdfjsLib.getDocument({
+            data
+        }).promise;
+
         const pages = [];
 
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        for (
+            let pageNumber = 1;
+            pageNumber <= pdf.numPages;
+            pageNumber++
+        ) {
             const page = await pdf.getPage(pageNumber);
             const content = await page.getTextContent();
 
@@ -227,7 +256,9 @@
 
     async function extractDOCX(file) {
         if (!window.mammoth) {
-            throw new Error("DOCX support did not load. Refresh the page.");
+            throw new Error(
+                "DOCX support did not load. Refresh the page."
+            );
         }
 
         const result = await mammoth.extractRawText({
@@ -240,10 +271,101 @@
     async function extractText(file) {
         const extension = getExtension(file.name);
 
-        if (extension === "pdf") return extractPDF(file);
-        if (extension === "docx") return extractDOCX(file);
+        if (extension === "pdf") {
+            return extractPDF(file);
+        }
+
+        if (extension === "docx") {
+            return extractDOCX(file);
+        }
 
         return file.text();
+    }
+
+    /* =====================================================
+       SELECTED DOCUMENTS DISPLAY
+       ===================================================== */
+
+    function createSelectedFilesPanel() {
+        if (!els.studyDocument) return;
+
+        if (selectedFilesPanel) return;
+
+        selectedFilesPanel = $("selectedFilesInfo");
+
+        if (!selectedFilesPanel) {
+            selectedFilesPanel = document.createElement("div");
+            selectedFilesPanel.id = "selectedFilesInfo";
+
+            selectedFilesPanel.style.cssText = `
+                margin-top: 12px;
+                padding: 14px;
+                background: #eef2ff;
+                border: 1px solid #c7d2fe;
+                border-radius: 10px;
+                color: #3730a3;
+                font-size: 14px;
+            `;
+
+            els.studyDocument.insertAdjacentElement(
+                "afterend",
+                selectedFilesPanel
+            );
+        }
+    }
+
+    function renderSelectedFiles() {
+        if (!selectedFilesPanel) return;
+
+        const selected = getSelectedDocuments();
+
+        if (!selected.length) {
+            selectedFilesPanel.innerHTML = `
+                <strong>No documents selected</strong>
+                <p style="margin:6px 0 0;">
+                    Select one or more documents from the list above
+                    or use the checkboxes in your Library.
+                </p>
+            `;
+            return;
+        }
+
+        selectedFilesPanel.innerHTML = `
+            <strong>
+                ${selected.length} document(s) selected for studying
+            </strong>
+
+            <ul style="margin:10px 0 0;padding-left:22px;">
+                ${selected.map(doc => `
+                    <li style="margin-bottom:6px;">
+                        <strong>${escapeHTML(doc.name)}</strong>
+                        <br>
+                        <small>${escapeHTML(doc.path || doc.name)}</small>
+                    </li>
+                `).join("")}
+            </ul>
+        `;
+    }
+
+    function syncLibraryCheckboxes() {
+        if (!els.libraryList) return;
+
+        const selectedIds = new Set(
+            getSelectedDocuments().map(doc => String(doc.id))
+        );
+
+        els.libraryList
+            .querySelectorAll("[data-select-library-doc]")
+            .forEach(checkbox => {
+                checkbox.checked = selectedIds.has(
+                    String(checkbox.value)
+                );
+            });
+    }
+
+    function updateSelectedDocumentsDisplay() {
+        renderSelectedFiles();
+        syncLibraryCheckboxes();
     }
 
     /* =====================================================
@@ -253,14 +375,20 @@
     function renderLibrary() {
         if (!els.libraryList) return;
 
-        els.documentCount.textContent = String(documents.length);
+        if (els.documentCount) {
+            els.documentCount.textContent = String(documents.length);
+        }
 
-        if (documents.length === 0) {
+        if (!documents.length) {
             els.libraryList.innerHTML = `
                 <div class="empty-state">
                     <h4>Your library is empty</h4>
-                    <p>Select documents above to start building your library.</p>
-                </div>`;
+                    <p>
+                        Select documents above to start building
+                        your library.
+                    </p>
+                </div>
+            `;
 
             refreshStudyDocumentOptions();
             return;
@@ -269,30 +397,76 @@
         els.libraryList.innerHTML = documents.map(doc => {
             const isPDF = getExtension(doc.name) === "pdf";
 
+            const selected = getSelectedDocuments().some(
+                item => String(item.id) === String(doc.id)
+            );
+
+            const sizeKB = (Number(doc.size || 0) / 1024).toFixed(1);
+
             return `
                 <article class="library-item">
+
                     <div class="library-item-info">
+
+                        <label style="
+                            display:flex;
+                            align-items:center;
+                            gap:8px;
+                            margin-bottom:10px;
+                            cursor:pointer;
+                        ">
+                            <input
+                                type="checkbox"
+                                data-select-library-doc
+                                value="${escapeHTML(doc.id)}"
+                                ${selected ? "checked" : ""}
+                            >
+
+                            <strong>Select for studying</strong>
+                        </label>
+
                         <h4>${escapeHTML(doc.name)}</h4>
-                        <p><strong>Source:</strong> ${escapeHTML(doc.path || doc.name)}</p>
-                        <p>${(doc.text || "").length.toLocaleString()} characters indexed</p>
+
+                        <p>
+                            <strong>Source:</strong>
+                            ${escapeHTML(doc.path || doc.name)}
+                        </p>
+
+                        <p>
+                            ${(doc.text || "").length.toLocaleString()}
+                            characters indexed
+                        </p>
+
+                        <p>
+                            File size: ${sizeKB} KB
+                        </p>
+
                     </div>
 
                     <div class="library-item-actions">
-                        ${isPDF && doc.file
-                            ? `<button type="button"
-                                class="button button-secondary"
-                                data-open-pdf="${escapeHTML(doc.id)}">
-                                Open PDF
-                               </button>`
-                            : ""}
 
-                        <button type="button"
+                        ${isPDF && doc.file ? `
+                            <button
+                                type="button"
+                                class="button button-secondary"
+                                data-open-pdf="${escapeHTML(doc.id)}"
+                            >
+                                Open PDF
+                            </button>
+                        ` : ""}
+
+                        <button
+                            type="button"
                             class="button button-secondary"
-                            data-study-doc="${escapeHTML(doc.id)}">
+                            data-study-doc="${escapeHTML(doc.id)}"
+                        >
                             Study this
                         </button>
+
                     </div>
-                </article>`;
+
+                </article>
+            `;
         }).join("");
 
         refreshStudyDocumentOptions();
@@ -314,6 +488,8 @@
         Array.from(els.studyDocument.options).forEach(option => {
             option.selected = previousValues.includes(option.value);
         });
+
+        updateSelectedDocumentsDisplay();
     }
 
     /* =====================================================
@@ -329,14 +505,24 @@
         let skipped = 0;
         let failed = 0;
 
-        setStatus(els.uploadStatus, `Processing ${files.length} file(s)...`);
+        setStatus(
+            els.uploadStatus,
+            `Processing ${files.length} file(s)...`
+        );
 
         for (const file of files) {
             const extension = getExtension(file.name);
 
             const supported = [
-                "pdf", "docx", "txt", "md", "csv",
-                "json", "html", "htm", "log"
+                "pdf",
+                "docx",
+                "txt",
+                "md",
+                "csv",
+                "json",
+                "html",
+                "htm",
+                "log"
             ];
 
             if (!supported.includes(extension)) {
@@ -345,10 +531,12 @@
             }
 
             try {
-                const path = file.webkitRelativePath || file.name;
+                const path =
+                    file.webkitRelativePath || file.name;
 
                 const existing = documents.find(doc =>
-                    doc.path === path && doc.name === file.name
+                    doc.path === path &&
+                    doc.name === file.name
                 );
 
                 if (existing) {
@@ -371,11 +559,17 @@
                 };
 
                 await saveDocument(documentData);
+
                 documents.push(documentData);
                 added++;
 
             } catch (error) {
-                console.error("File processing error:", file.name, error);
+                console.error(
+                    "File processing error:",
+                    file.name,
+                    error
+                );
+
                 failed++;
             }
         }
@@ -384,10 +578,19 @@
 
         let message = `Finished. Added ${added} file(s).`;
 
-        if (skipped) message += ` Skipped ${skipped}.`;
-        if (failed) message += ` Failed ${failed}. Check Console for details.`;
+        if (skipped) {
+            message += ` Skipped ${skipped}.`;
+        }
 
-        setStatus(els.uploadStatus, message, failed > 0);
+        if (failed) {
+            message += ` Failed ${failed}. Check Console for details.`;
+        }
+
+        setStatus(
+            els.uploadStatus,
+            message,
+            failed > 0
+        );
     }
 
     /* =====================================================
@@ -403,10 +606,12 @@
                 "The original PDF file is unavailable in this browser. Upload it again to open it.",
                 true
             );
+
             return;
         }
 
         const url = URL.createObjectURL(doc.file);
+
         const newWindow = window.open(url, "_blank");
 
         if (!newWindow) {
@@ -418,7 +623,9 @@
             link.click();
         }
 
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 60000);
     }
 
     /* =====================================================
@@ -436,24 +643,43 @@
 
         let score = 0;
 
-        if (title.includes(normalizedQuery)) score += 10;
+        if (title.includes(normalizedQuery)) {
+            score += 10;
+        }
 
-        if (els.contentSearch.checked && content.includes(normalizedQuery)) {
+        if (
+            els.contentSearch &&
+            els.contentSearch.checked &&
+            content.includes(normalizedQuery)
+        ) {
             score += 6;
         }
 
         for (const word of words) {
-            if (title.includes(word)) score += 3;
+            if (title.includes(word)) {
+                score += 3;
+            }
 
-            if (els.contentSearch.checked && content.includes(word)) {
+            if (
+                els.contentSearch &&
+                els.contentSearch.checked &&
+                content.includes(word)
+            ) {
                 score += 1;
             }
         }
 
-        if (els.fuzzySearch.checked && score === 0) {
+        if (
+            els.fuzzySearch &&
+            els.fuzzySearch.checked &&
+            score === 0
+        ) {
             const firstWord = words[0] || "";
 
-            if (firstWord.length > 4 && content.includes(firstWord.slice(0, -1))) {
+            if (
+                firstWord.length > 4 &&
+                content.includes(firstWord.slice(0, -1))
+            ) {
                 score += 1;
             }
         }
@@ -462,54 +688,98 @@
     }
 
     function renderSearchResults(results, query) {
-        searchResults = results;
-        els.resultCount.textContent = String(results.length);
+        if (!els.resultsList) return;
+
+        if (els.resultCount) {
+            els.resultCount.textContent = String(results.length);
+        }
 
         if (!results.length) {
             els.resultsList.innerHTML = `
                 <div class="empty-state">
-                    <p>No matching documents found for "${escapeHTML(query)}".</p>
-                </div>`;
+                    <p>
+                        No matching documents found for
+                        "${escapeHTML(query)}".
+                    </p>
+                </div>
+            `;
+
             return;
         }
 
         els.resultsList.innerHTML = results.map(({ doc, score }) => {
             const text = doc.text || "";
-            const index = normalizeText(text).indexOf(normalizeText(query));
+
+            const index = normalizeText(text).indexOf(
+                normalizeText(query)
+            );
 
             const snippet = index >= 0
-                ? text.slice(Math.max(0, index - 120), index + 260)
+                ? text.slice(
+                    Math.max(0, index - 120),
+                    index + 260
+                )
                 : text.slice(0, 300);
 
             return `
                 <article class="result-card">
-                    <h4>${escapeHTML(doc.name)}</h4>
-                    <p><strong>Source:</strong> ${escapeHTML(doc.path || doc.name)}</p>
-                    <p><strong>Keyword match score:</strong> ${score}</p>
-                    <p>${escapeHTML(snippet || "No readable text was extracted.")}</p>
 
-                    <button type="button"
+                    <h4>${escapeHTML(doc.name)}</h4>
+
+                    <p>
+                        <strong>Source:</strong>
+                        ${escapeHTML(doc.path || doc.name)}
+                    </p>
+
+                    <p>
+                        <strong>Keyword match score:</strong>
+                        ${score}
+                    </p>
+
+                    <p>
+                        ${escapeHTML(
+                            snippet || "No readable text was extracted."
+                        )}
+                    </p>
+
+                    <button
+                        type="button"
                         class="button button-secondary"
-                        data-study-doc="${escapeHTML(doc.id)}">
+                        data-study-doc="${escapeHTML(doc.id)}"
+                    >
                         Study this document
                     </button>
-                </article>`;
+
+                </article>
+            `;
         }).join("");
     }
 
     function performSearch(event) {
         if (event) event.preventDefault();
 
-        const query = els.searchInput.value.trim();
+        const query = els.searchInput
+            ? els.searchInput.value.trim()
+            : "";
 
         if (!query) {
-            setStatus(els.searchMessage, "Enter a search term to get started.");
-            els.resultsList.innerHTML = `
-                <div class="empty-state">
-                    <p>Your search results will appear here.</p>
-                </div>`;
+            setStatus(
+                els.searchMessage,
+                "Enter a search term to get started."
+            );
 
-            els.resultCount.textContent = "0";
+            if (els.resultsList) {
+                els.resultsList.innerHTML = `
+                    <div class="empty-state">
+                        <p>Your search results will appear here.</p>
+                    </div>
+                `;
+            }
+
+            if (els.resultCount) {
+                els.resultCount.textContent = "0";
+            }
+
             return;
         }
 
@@ -581,45 +851,199 @@ ${doc.text || ""}${notes}
     }
 
     /* =====================================================
-       EXAM TOPIC DETECTION
+       IMPROVED IMPORTANT TOPICS
        ===================================================== */
 
-    function findExamTopics(text) {
-        const stopWords = new Set([
-            "this", "that", "with", "from", "have", "were",
-            "been", "their", "there", "which", "when", "what",
-            "where", "will", "would", "could", "should", "about",
-            "into", "also", "than", "then", "these", "those",
-            "such", "your", "they", "them", "each", "only",
-            "more", "some", "very", "because", "while", "using",
-            "used", "under", "over", "after", "before", "between",
-            "through", "being", "does", "doing", "both", "other",
-            "most", "many", "much", "make", "made", "same",
-            "every", "each", "must", "shall", "should", "can"
-        ]);
+    const TOPIC_STOP_WORDS = new Set([
+        "this", "that", "with", "from", "have", "were",
+        "been", "their", "there", "which", "when", "what",
+        "where", "will", "would", "could", "should", "about",
+        "into", "also", "than", "then", "these", "those",
+        "such", "your", "they", "them", "each", "only",
+        "more", "some", "very", "because", "while", "using",
+        "used", "under", "over", "after", "before", "between",
+        "through", "being", "does", "doing", "both", "other",
+        "most", "many", "much", "make", "made", "same",
+        "every", "must", "shall", "can", "the", "and",
+        "for", "are", "was", "but", "not", "you", "our",
+        "out", "all", "any", "its", "his", "her", "she",
+        "him", "has", "had", "how", "why", "who", "may",
+        "might", "one", "two", "three", "first", "second",
+        "then", "now", "here", "there", "also", "thus",
+        "therefore", "example", "figure", "table", "page",
+        "chapter", "section", "following", "given", "known",
+        "according", "within", "without", "per", "etc"
+    ]);
 
+    function cleanTopicWord(word) {
+        return String(word || "")
+            .toLowerCase()
+            .replace(/[^a-z-]/g, "")
+            .trim();
+    }
+
+    function getTopicWords(text) {
         const words = normalizeText(text)
             .match(/[a-z][a-z-]{3,}/g) || [];
 
-        const frequency = new Map();
+        return words
+            .map(cleanTopicWord)
+            .filter(word =>
+                word.length >= 4 &&
+                !TOPIC_STOP_WORDS.has(word) &&
+                !/^\d+$/.test(word)
+            );
+    }
+
+    function extractPossibleHeadings(text) {
+        const lines = String(text || "")
+            .split(/\n+/)
+            .map(line => line.trim())
+            .filter(Boolean);
+
+        const headings = [];
+
+        for (const line of lines) {
+            const clean = line
+                .replace(/^[\d.\s-]+/, "")
+                .replace(/[:\s]+$/, "")
+                .trim();
+
+            if (
+                clean.length >= 4 &&
+                clean.length <= 90 &&
+                !/[.!?]$/.test(clean) &&
+                (
+                    /^[A-Z0-9\s:&()/-]+$/.test(clean) ||
+                    /^(chapter|unit|module|topic|definition|introduction|conclusion|advantages|disadvantages|types|applications|characteristics|working|architecture|algorithm|features)\b/i.test(clean)
+                )
+            ) {
+                if (/[a-zA-Z]/.test(clean)) {
+                    headings.push(clean);
+                }
+            }
+        }
+
+        return [...new Set(headings)].slice(0, 20);
+    }
+
+    function findExamTopics(text) {
+        const cleanText = String(text || "");
+
+        if (!cleanText.trim()) {
+            return "No readable text is available.";
+        }
+
+        const words = getTopicWords(cleanText);
+        const wordFrequency = new Map();
 
         for (const word of words) {
-            if (stopWords.has(word)) continue;
-
-            frequency.set(word, (frequency.get(word) || 0) + 1);
+            wordFrequency.set(
+                word,
+                (wordFrequency.get(word) || 0) + 1
+            );
         }
 
-        const topics = [...frequency.entries()]
+        const phraseFrequency = new Map();
+
+        for (let i = 0; i < words.length - 1; i++) {
+            const first = words[i];
+            const second = words[i + 1];
+
+            if (
+                first === second ||
+                first.length < 4 ||
+                second.length < 4
+            ) {
+                continue;
+            }
+
+            const phrase = `${first} ${second}`;
+
+            phraseFrequency.set(
+                phrase,
+                (phraseFrequency.get(phrase) || 0) + 1
+            );
+        }
+
+        const recurringWords = [...wordFrequency.entries()]
+            .filter(([, count]) => count >= 2)
             .sort((a, b) => b[1] - a[1])
-            .slice(0, 15);
+            .slice(0, 12);
 
-        if (!topics.length) {
-            return "No clear recurring topics were detected.";
+        const recurringPhrases = [...phraseFrequency.entries()]
+            .filter(([, count]) => count >= 2)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 10);
+
+        const headings = extractPossibleHeadings(cleanText);
+
+        const output = [];
+
+        if (headings.length) {
+            output.push("POSSIBLE DOCUMENT HEADINGS");
+            output.push("--------------------------");
+
+            headings.forEach((heading, index) => {
+                output.push(`${index + 1}. ${heading}`);
+            });
+
+            output.push("");
         }
 
-        return topics.map(([word, count], index) =>
-            `${index + 1}. ${word} — mentioned ${count} times`
-        ).join("\n");
+        if (recurringPhrases.length) {
+            output.push("RECURRING TWO-WORD CONCEPTS");
+            output.push("---------------------------");
+
+            recurringPhrases.forEach(([phrase, count], index) => {
+                output.push(
+                    `${index + 1}. ${phrase} — found ${count} times`
+                );
+            });
+
+            output.push("");
+        }
+
+        if (recurringWords.length) {
+            output.push("IMPORTANT RECURRING TERMS");
+            output.push("-------------------------");
+
+            recurringWords.forEach(([word, count], index) => {
+                output.push(
+                    `${index + 1}. ${word} — found ${count} times`
+                );
+            });
+        }
+
+        if (!output.length) {
+            const commonWords = [...wordFrequency.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10);
+
+            if (commonWords.length) {
+                output.push(
+                    "POSSIBLE IMPORTANT TERMS (NOT REPEATED)"
+                );
+                output.push("--------------------------------------");
+
+                commonWords.forEach(([word, count], index) => {
+                    output.push(
+                        `${index + 1}. ${word} — found ${count} time(s)`
+                    );
+                });
+            } else {
+                return "No clear topics could be extracted. Check whether the selected documents contain readable text.";
+            }
+        }
+
+        output.push("");
+        output.push("HOW TO USE THESE TOPICS");
+        output.push("----------------------");
+        output.push(
+            "Use these extracted terms and headings as revision clues. They are based on text frequency and document formatting, not an understanding of the subject. Check the original documents before treating them as important exam questions."
+        );
+
+        return output.join("\n");
     }
 
     /* =====================================================
@@ -627,6 +1051,8 @@ ${doc.text || ""}${notes}
        ===================================================== */
 
     function showStudyOutput(title, content, selectedDocuments) {
+        if (!els.studyOutput) return;
+
         const sources = selectedDocuments.map(doc => `
             <li>
                 <strong>${escapeHTML(doc.name)}</strong>
@@ -638,14 +1064,15 @@ ${doc.text || ""}${notes}
         els.studyOutput.innerHTML = `
             <h4>${escapeHTML(title)}</h4>
 
-            <p><strong>Source documents:</strong></p>
+            <p><strong>Selected source documents:</strong></p>
+
             <ul>${sources}</ul>
 
             <pre>${escapeHTML(content)}</pre>
 
             <p class="field-help">
-                Generated using local text processing. This is an
-                extractive result, not an AI-generated explanation.
+                Generated using local text processing.
+                This is an extractive result, not an AI-generated explanation.
                 Verify important exam facts against the original document.
             </p>
         `;
@@ -660,6 +1087,7 @@ ${doc.text || ""}${notes}
                 "Select at least one document from the study list.",
                 true
             );
+
             return;
         }
 
@@ -671,11 +1099,14 @@ ${doc.text || ""}${notes}
                 "The selected documents contain no readable text.",
                 true
             );
+
             return;
         }
 
         if (action === "summary") {
-            const detail = els.studyDetail.value;
+            const detail = els.studyDetail
+                ? els.studyDetail.value
+                : "medium";
 
             showStudyOutput(
                 "Document Summary",
@@ -710,10 +1141,13 @@ ${doc.text || ""}${notes}
                 "Select a document before saving notes.",
                 true
             );
+
             return;
         }
 
-        const notes = els.customTopic.value.trim();
+        const notes = els.customTopic
+            ? els.customTopic.value.trim()
+            : "";
 
         try {
             for (const doc of selectedDocuments) {
@@ -740,21 +1174,34 @@ ${doc.text || ""}${notes}
     function selectDocumentForStudy(documentId) {
         const doc = getDocumentById(documentId);
 
-        if (!doc) return;
+        if (!doc || !els.studyDocument) return;
 
         Array.from(els.studyDocument.options).forEach(option => {
-            option.selected = option.value === String(doc.id);
+            option.selected =
+                option.value === String(doc.id);
         });
 
-        els.customTopic.value = doc.notes || "";
-        els.studyOutput.innerHTML = "";
+        if (els.customTopic) {
+            els.customTopic.value = doc.notes || "";
+        }
 
-        setStatus(els.studyStatus, `Selected ${doc.name}.`);
+        if (els.studyOutput) {
+            els.studyOutput.innerHTML = "";
+        }
 
-        els.studySection.scrollIntoView({
-            behavior: "smooth",
-            block: "center"
-        });
+        updateSelectedDocumentsDisplay();
+
+        setStatus(
+            els.studyStatus,
+            `Selected ${doc.name}.`
+        );
+
+        if (els.studySection) {
+            els.studySection.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+        }
     }
 
     /* =====================================================
@@ -762,21 +1209,12 @@ ${doc.text || ""}${notes}
        ===================================================== */
 
     function extractKeywords(sentence) {
-        const stopWords = new Set([
-            "this", "that", "with", "from", "have", "were",
-            "been", "their", "there", "which", "when", "what",
-            "where", "will", "would", "could", "should", "about",
-            "into", "also", "than", "then", "these", "those",
-            "such", "your", "they", "them", "each", "only",
-            "more", "some", "very", "because", "while", "using",
-            "used", "does", "been", "being", "have", "has",
-            "the", "and", "for", "are", "was", "but", "not"
-        ]);
-
-        const words = sentence.match(/[A-Za-z][A-Za-z-]{3,}/g) || [];
+        const words = sentence.match(
+            /[A-Za-z][A-Za-z-]{3,}/g
+        ) || [];
 
         return [...new Set(words.filter(word =>
-            !stopWords.has(word.toLowerCase())
+            !TOPIC_STOP_WORDS.has(word.toLowerCase())
         ))];
     }
 
@@ -788,8 +1226,13 @@ ${doc.text || ""}${notes}
         const answer = keywords
             .sort((a, b) => b.length - a.length)[0];
 
+        const escapedAnswer = answer.replace(
+            /[.*+?^${}()|[\]\\]/g,
+            "\\$&"
+        );
+
         const blankedSentence = sentence.replace(
-            new RegExp(`\\b${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"),
+            new RegExp(`\\b${escapedAnswer}\\b`, "i"),
             "________"
         );
 
@@ -822,7 +1265,8 @@ ${doc.text || ""}${notes}
         return {
             type: "mcq",
             label: "Multiple Choice Question",
-            question: `Complete the statement based on the document:\n${blankedSentence}`,
+            question:
+                `Complete the statement based on the document:\n${blankedSentence}`,
             options,
             answer: options.indexOf(answer),
             marks: difficulty === "hard" ? 2 : 1,
@@ -831,26 +1275,31 @@ ${doc.text || ""}${notes}
     }
 
     function createStatementQuestion(sentence, allSentences) {
+        /*
+           This question is deliberately kept for manual review.
+           The local extractor cannot safely create false statements
+           from arbitrary academic text.
+        */
+
         const otherSentences = allSentences.filter(
             item => item !== sentence
         );
 
         if (!otherSentences.length) return null;
 
-        const options = [
+        const options = shuffle([
             sentence,
             ...shuffle(otherSentences).slice(0, 3)
-        ];
+        ]);
 
         if (options.length < 2) return null;
-
-        const correctIndex = options.indexOf(sentence);
 
         return {
             type: "statement",
             label: "Statement-Based Question",
-            question: "Which statement is directly supported by the selected document?",
-            options: shuffle(options),
+            question:
+                "Select the statement you would use as direct evidence from the source document:",
+            options,
             answer: null,
             correctStatement: sentence,
             marks: 2
@@ -861,7 +1310,8 @@ ${doc.text || ""}${notes}
         return {
             type: "truefalse",
             label: "Statement Evaluation",
-            question: `Is the following statement supported by the selected document?\n\n"${sentence}"`,
+            question:
+                `Is the following statement supported by the selected document?\n\n"${sentence}"`,
             options: ["True", "False"],
             answer: 0,
             marks: 1,
@@ -873,7 +1323,8 @@ ${doc.text || ""}${notes}
         return {
             type: "short",
             label: "Short Answer Question",
-            question: `Explain the main idea of the following passage in your own words:\n\n"${sentence}"`,
+            question:
+                `Explain the main idea of the following passage in your own words:\n\n"${sentence}"`,
             answer: null,
             marks: 3,
             sourceSentence: sentence
@@ -884,14 +1335,20 @@ ${doc.text || ""}${notes}
         return {
             type: "long",
             label: "Long Answer Question",
-            question: `Write a detailed explanation of the concept presented below. Include its meaning, important points and an example where appropriate:\n\n"${sentence}"`,
+            question:
+                `Write a detailed explanation of the concept presented below. Include its meaning, important points and an example where appropriate:\n\n"${sentence}"`,
             answer: null,
             marks: 5,
             sourceSentence: sentence
         };
     }
 
-    function generateQuestions(text, mode, difficulty, requestedCount) {
+    function generateQuestions(
+        text,
+        mode,
+        difficulty,
+        requestedCount
+    ) {
         const sentences = getSentences(text);
 
         if (sentences.length < 3) {
@@ -907,12 +1364,19 @@ ${doc.text || ""}${notes}
 
         if (mode === "mcq") {
             for (const sentence of shuffledSentences) {
-                addQuestion(createMCQ(sentence, sentences, difficulty));
+                addQuestion(
+                    createMCQ(sentence, sentences, difficulty)
+                );
+
                 if (questions.length >= requestedCount) break;
             }
 
         } else if (mode === "statement") {
-            for (let i = 0; i < shuffledSentences.length; i++) {
+            for (
+                let i = 0;
+                i < shuffledSentences.length;
+                i++
+            ) {
                 if (i % 2 === 0) {
                     addQuestion(
                         createStatementQuestion(
@@ -922,7 +1386,9 @@ ${doc.text || ""}${notes}
                     );
                 } else {
                     addQuestion(
-                        createTrueFalseQuestion(shuffledSentences[i])
+                        createTrueFalseQuestion(
+                            shuffledSentences[i]
+                        )
                     );
                 }
 
@@ -930,7 +1396,12 @@ ${doc.text || ""}${notes}
             }
 
         } else {
-            const types = ["mcq", "statement", "short", "long"];
+            const types = [
+                "mcq",
+                "statement",
+                "short",
+                "long"
+            ];
 
             let index = 0;
 
@@ -939,18 +1410,32 @@ ${doc.text || ""}${notes}
                 index < shuffledSentences.length
             ) {
                 const sentence = shuffledSentences[index];
-                const type = types[questions.length % types.length];
+
+                const type =
+                    types[questions.length % types.length];
 
                 if (type === "mcq") {
-                    addQuestion(createMCQ(sentence, sentences, difficulty));
+                    addQuestion(
+                        createMCQ(sentence, sentences, difficulty)
+                    );
+
                 } else if (type === "statement") {
                     addQuestion(
-                        createStatementQuestion(sentence, sentences)
+                        createStatementQuestion(
+                            sentence,
+                            sentences
+                        )
                     );
+
                 } else if (type === "short") {
-                    addQuestion(createShortQuestion(sentence));
+                    addQuestion(
+                        createShortQuestion(sentence)
+                    );
+
                 } else {
-                    addQuestion(createLongQuestion(sentence));
+                    addQuestion(
+                        createLongQuestion(sentence)
+                    );
                 }
 
                 index++;
@@ -973,6 +1458,7 @@ ${doc.text || ""}${notes}
                 "Select at least one document before starting a test.",
                 true
             );
+
             return;
         }
 
@@ -984,6 +1470,7 @@ ${doc.text || ""}${notes}
                 "There is not enough readable text to create a test. Select documents with more text.",
                 true
             );
+
             return;
         }
 
@@ -1006,11 +1493,17 @@ ${doc.text || ""}${notes}
         const selectedDocuments = getSelectedDocuments();
 
         if (!selectedDocuments.length) {
-            setStatus(els.studyStatus, "Select documents first.", true);
+            setStatus(
+                els.studyStatus,
+                "Select documents first.",
+                true
+            );
+
             return;
         }
 
         const text = getStudyText(selectedDocuments);
+
         const mode = els.testMode.value;
         const difficulty = els.testDifficulty.value;
         const count = Number(els.questionCount.value);
@@ -1028,6 +1521,7 @@ ${doc.text || ""}${notes}
                 "Could not generate enough questions. Try another document.",
                 true
             );
+
             return;
         }
 
@@ -1040,14 +1534,14 @@ ${doc.text || ""}${notes}
             question.userAnswer = null;
         });
 
-        examTimeRemaining = Number(els.testDuration.value) * 60;
+        examTimeRemaining =
+            Number(els.testDuration.value) * 60;
 
         els.testConfiguration.hidden = true;
         els.testResults.hidden = true;
         els.examArea.hidden = false;
 
         renderExam();
-
         startExamTimer();
 
         els.examArea.scrollIntoView({
@@ -1064,11 +1558,17 @@ ${doc.text || ""}${notes}
         const minutes = Math.floor(seconds / 60);
         const remainingSeconds = seconds % 60;
 
-        return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+        return (
+            `${String(minutes).padStart(2, "0")}:` +
+            `${String(remainingSeconds).padStart(2, "0")}`
+        );
     }
 
     function updateTimerDisplay() {
-        els.examTimer.textContent = formatTime(examTimeRemaining);
+        if (els.examTimer) {
+            els.examTimer.textContent =
+                formatTime(examTimeRemaining);
+        }
     }
 
     function startExamTimer() {
@@ -1107,7 +1607,8 @@ ${doc.text || ""}${notes}
     function saveCurrentAnswer() {
         if (examSubmitted || examReviewMode) return;
 
-        const question = examQuestions[currentQuestionIndex];
+        const question =
+            examQuestions[currentQuestionIndex];
 
         if (!question) return;
 
@@ -1116,9 +1617,10 @@ ${doc.text || ""}${notes}
             question.type === "statement" ||
             question.type === "truefalse"
         ) {
-            const selected = els.questionContainer.querySelector(
-                'input[name="examAnswer"]:checked'
-            );
+            const selected =
+                els.questionContainer.querySelector(
+                    'input[name="examAnswer"]:checked'
+                );
 
             question.userAnswer = selected
                 ? Number(selected.value)
@@ -1139,36 +1641,50 @@ ${doc.text || ""}${notes}
             question.type === "statement" ||
             question.type === "truefalse"
         ) {
-            return question.userAnswer !== null &&
-                question.userAnswer !== undefined;
+            return (
+                question.userAnswer !== null &&
+                question.userAnswer !== undefined
+            );
         }
 
-        return Boolean(String(question.userAnswer || "").trim());
+        return Boolean(
+            String(question.userAnswer || "").trim()
+        );
     }
 
     function renderQuestionPalette() {
-        els.questionPalette.innerHTML = examQuestions.map((question, index) => {
-            const classes = [
-                index === currentQuestionIndex ? "current" : "",
-                isQuestionAnswered(question) ? "answered" : ""
-            ].filter(Boolean).join(" ");
+        els.questionPalette.innerHTML =
+            examQuestions.map((question, index) => {
+                const classes = [
+                    index === currentQuestionIndex
+                        ? "current"
+                        : "",
+                    isQuestionAnswered(question)
+                        ? "answered"
+                        : ""
+                ].filter(Boolean).join(" ");
 
-            return `
-                <button type="button"
-                    class="${classes}"
-                    data-question-index="${index}"
-                    aria-label="Go to question ${index + 1}">
-                    ${index + 1}
-                </button>`;
-        }).join("");
+                return `
+                    <button
+                        type="button"
+                        class="${classes}"
+                        data-question-index="${index}"
+                        aria-label="Go to question ${index + 1}"
+                    >
+                        ${index + 1}
+                    </button>
+                `;
+            }).join("");
     }
 
     function renderQuestion() {
-        const question = examQuestions[currentQuestionIndex];
+        const question =
+            examQuestions[currentQuestionIndex];
 
         if (!question) return;
 
-        const answerDisabled = examSubmitted || examReviewMode;
+        const answerDisabled =
+            examSubmitted || examReviewMode;
 
         let answerHTML = "";
 
@@ -1177,18 +1693,25 @@ ${doc.text || ""}${notes}
             question.type === "statement" ||
             question.type === "truefalse"
         ) {
-            answerHTML = question.options.map((option, index) => `
-                <label class="question-option">
-                    <input
-                        type="radio"
-                        name="examAnswer"
-                        value="${index}"
-                        ${question.userAnswer === index ? "checked" : ""}
-                        ${answerDisabled ? "disabled" : ""}
-                    >
-                    <span>${escapeHTML(option)}</span>
-                </label>
-            `).join("");
+            answerHTML = question.options.map(
+                (option, index) => `
+                    <label class="question-option">
+
+                        <input
+                            type="radio"
+                            name="examAnswer"
+                            value="${index}"
+                            ${question.userAnswer === index
+                                ? "checked"
+                                : ""}
+                            ${answerDisabled ? "disabled" : ""}
+                        >
+
+                        <span>${escapeHTML(option)}</span>
+
+                    </label>
+                `
+            ).join("");
 
         } else {
             answerHTML = `
@@ -1211,28 +1734,48 @@ ${doc.text || ""}${notes}
         if (examReviewMode) {
             if (question.type === "statement") {
                 reviewHTML = `
-                    <p><strong>Document-supported statement:</strong>
-                    ${escapeHTML(question.correctStatement)}</p>`;
-            } else if (question.type === "short" || question.type === "long") {
+                    <p>
+                        <strong>Document-supported statement:</strong>
+                        ${escapeHTML(question.correctStatement)}
+                    </p>
+                `;
+
+            } else if (
+                question.type === "short" ||
+                question.type === "long"
+            ) {
                 reviewHTML = `
-                    <p><strong>Reference from source:</strong>
-                    ${escapeHTML(question.sourceSentence)}</p>`;
+                    <p>
+                        <strong>Reference from source:</strong>
+                        ${escapeHTML(question.sourceSentence)}
+                    </p>
+                `;
+
             } else {
                 reviewHTML = `
-                    <p><strong>Correct answer:</strong>
-                    ${escapeHTML(question.options[question.answer])}</p>`;
+                    <p>
+                        <strong>Correct answer:</strong>
+                        ${escapeHTML(
+                            question.options[question.answer]
+                        )}
+                    </p>
+                `;
             }
         }
 
         els.questionContainer.innerHTML = `
-            <span class="question-type">${escapeHTML(question.label)}</span>
+            <span class="question-type">
+                ${escapeHTML(question.label)}
+            </span>
 
             <h4>
                 Question ${currentQuestionIndex + 1}.
                 ${escapeHTML(question.question)}
             </h4>
 
-            <p class="field-help">${question.marks} mark(s)</p>
+            <p class="field-help">
+                ${question.marks} mark(s)
+            </p>
 
             <div class="question-answers">
                 ${answerHTML}
@@ -1249,11 +1792,13 @@ ${doc.text || ""}${notes}
                     "beforeend",
                     `<p class="review-correct">Correct answer</p>`
                 );
+
             } else if (result === false) {
                 els.questionContainer.insertAdjacentHTML(
                     "beforeend",
                     `<p class="review-incorrect">Incorrect answer</p>`
                 );
+
             } else {
                 els.questionContainer.insertAdjacentHTML(
                     "beforeend",
@@ -1270,7 +1815,8 @@ ${doc.text || ""}${notes}
             0
         );
 
-        els.examMarks.textContent = `${totalMarks} Total Marks`;
+        els.examMarks.textContent =
+            `${totalMarks} Total Marks`;
 
         els.previousQuestionButton.disabled =
             currentQuestionIndex === 0;
@@ -1278,9 +1824,14 @@ ${doc.text || ""}${notes}
         els.nextQuestionButton.disabled =
             currentQuestionIndex === examQuestions.length - 1;
 
-        els.previousQuestionButton.hidden = examReviewMode;
-        els.nextQuestionButton.hidden = examReviewMode;
-        els.submitTestButton.hidden = examSubmitted || examReviewMode;
+        els.previousQuestionButton.hidden =
+            examReviewMode;
+
+        els.nextQuestionButton.hidden =
+            examReviewMode;
+
+        els.submitTestButton.hidden =
+            examSubmitted || examReviewMode;
     }
 
     function renderExam() {
@@ -1289,13 +1840,19 @@ ${doc.text || ""}${notes}
     }
 
     function goToQuestion(index) {
-        if (index < 0 || index >= examQuestions.length) return;
+        if (
+            index < 0 ||
+            index >= examQuestions.length
+        ) {
+            return;
+        }
 
         if (!examSubmitted && !examReviewMode) {
             saveCurrentAnswer();
         }
 
         currentQuestionIndex = index;
+
         renderExam();
     }
 
@@ -1323,11 +1880,17 @@ ${doc.text || ""}${notes}
                 if (question.userAnswer === null) {
                     question.result = false;
                     unansweredCount++;
-                } else if (question.userAnswer === question.answer) {
+
+                } else if (
+                    question.userAnswer === question.answer
+                ) {
                     question.result = true;
+
                     obtainedMarks += question.marks;
                     objectiveObtained += question.marks;
+
                     correctCount++;
+
                 } else {
                     question.result = false;
                     incorrectCount++;
@@ -1346,12 +1909,15 @@ ${doc.text || ""}${notes}
                 if (!selectedOption) {
                     unansweredCount++;
                 }
+
             } else {
                 descriptiveCount++;
 
                 question.result = null;
 
-                if (!String(question.userAnswer || "").trim()) {
+                if (
+                    !String(question.userAnswer || "").trim()
+                ) {
                     unansweredCount++;
                 }
             }
@@ -1363,7 +1929,9 @@ ${doc.text || ""}${notes}
         );
 
         const percentage = objectiveMaximum > 0
-            ? (objectiveObtained / objectiveMaximum) * 100
+            ? (
+                objectiveObtained / objectiveMaximum
+            ) * 100
             : 0;
 
         return {
@@ -1392,6 +1960,7 @@ ${doc.text || ""}${notes}
         saveCurrentAnswer();
 
         examSubmitted = true;
+
         stopExamTimer();
 
         lastExamResults = evaluateExam();
@@ -1404,12 +1973,17 @@ ${doc.text || ""}${notes}
         els.testResultContent.innerHTML = `
             <div class="result-stat">
                 <span>Objective marks obtained</span>
-                <strong>${result.obtainedMarks} / ${result.objectiveMaximum}</strong>
+                <strong>
+                    ${result.obtainedMarks} /
+                    ${result.objectiveMaximum}
+                </strong>
             </div>
 
             <div class="result-stat">
                 <span>Objective score percentage</span>
-                <strong>${result.percentage.toFixed(1)}%</strong>
+                <strong>
+                    ${result.percentage.toFixed(1)}%
+                </strong>
             </div>
 
             <div class="result-stat">
@@ -1428,7 +2002,9 @@ ${doc.text || ""}${notes}
             </div>
 
             <div class="result-stat">
-                <span>Descriptive / statement questions requiring review</span>
+                <span>
+                    Descriptive / statement questions requiring review
+                </span>
                 <strong>${result.descriptiveCount}</strong>
             </div>
 
@@ -1440,8 +2016,8 @@ ${doc.text || ""}${notes}
 
             <p class="field-help">
                 The objective score is not your final overall percentage.
-                Statement selection and descriptive questions require manual
-                checking in this local version.
+                Statement selection and descriptive questions require
+                manual checking in this local version.
             </p>
         `;
 
@@ -1495,146 +2071,269 @@ ${doc.text || ""}${notes}
        ===================================================== */
 
     function attachEvents() {
-        els.fileInput?.addEventListener("change", async event => {
-            await handleFiles(event.target.files);
-            event.target.value = "";
-        });
+        createSelectedFilesPanel();
 
-        els.folderInput?.addEventListener("change", async event => {
-            await handleFiles(event.target.files);
-            event.target.value = "";
-        });
+        els.fileInput?.addEventListener(
+            "change",
+            async event => {
+                await handleFiles(event.target.files);
+                event.target.value = "";
+            }
+        );
 
-        els.searchForm?.addEventListener("submit", performSearch);
+        els.folderInput?.addEventListener(
+            "change",
+            async event => {
+                await handleFiles(event.target.files);
+                event.target.value = "";
+            }
+        );
 
-        els.clearLibraryButton?.addEventListener("click", async () => {
-            const confirmed = window.confirm(
-                "Clear all documents from this browser's library?"
-            );
+        els.searchForm?.addEventListener(
+            "submit",
+            performSearch
+        );
 
-            if (!confirmed) return;
+        els.clearLibraryButton?.addEventListener(
+            "click",
+            async () => {
+                const confirmed = window.confirm(
+                    "Clear all documents from this browser's library?"
+                );
 
-            try {
-                await deleteAllDocuments();
+                if (!confirmed) return;
 
-                documents = [];
-                renderLibrary();
+                try {
+                    await deleteAllDocuments();
 
-                els.resultsList.innerHTML = `
-                    <div class="empty-state">
-                        <p>Your search results will appear here.</p>
-                    </div>`;
+                    documents = [];
 
-                els.resultCount.textContent = "0";
-                els.studyOutput.innerHTML = "";
-                els.testConfiguration.hidden = true;
-                els.examArea.hidden = true;
-                els.testResults.hidden = true;
+                    renderLibrary();
 
-                stopExamTimer();
+                    if (els.resultsList) {
+                        els.resultsList.innerHTML = `
+                            <div class="empty-state">
+                                <p>Your search results will appear here.</p>
+                            </div>
+                        `;
+                    }
 
-                setStatus(els.uploadStatus, "Library cleared.");
-                setStatus(els.studyStatus, "Select a document to begin.");
+                    if (els.resultCount) {
+                        els.resultCount.textContent = "0";
+                    }
 
-            } catch (error) {
-                console.error(error);
+                    if (els.studyOutput) {
+                        els.studyOutput.innerHTML = "";
+                    }
+
+                    els.testConfiguration.hidden = true;
+                    els.examArea.hidden = true;
+                    els.testResults.hidden = true;
+
+                    stopExamTimer();
+
+                    setStatus(
+                        els.uploadStatus,
+                        "Library cleared."
+                    );
+
+                    setStatus(
+                        els.studyStatus,
+                        "Select a document to begin."
+                    );
+
+                } catch (error) {
+                    console.error(error);
+
+                    setStatus(
+                        els.uploadStatus,
+                        "Could not clear the library.",
+                        true
+                    );
+                }
+            }
+        );
+
+        els.libraryList?.addEventListener(
+            "change",
+            event => {
+                const checkbox = event.target.closest(
+                    "[data-select-library-doc]"
+                );
+
+                if (!checkbox || !els.studyDocument) return;
+
+                const option = Array.from(
+                    els.studyDocument.options
+                ).find(item =>
+                    item.value === checkbox.value
+                );
+
+                if (option) {
+                    option.selected = checkbox.checked;
+                }
+
+                updateSelectedDocumentsDisplay();
+
+                const selected = getSelectedDocuments();
 
                 setStatus(
-                    els.uploadStatus,
-                    "Could not clear the library.",
-                    true
+                    els.studyStatus,
+                    `${selected.length} document(s) selected.`
                 );
             }
-        });
+        );
 
-        els.libraryList?.addEventListener("click", event => {
-            const openButton = event.target.closest("[data-open-pdf]");
-            const studyButton = event.target.closest("[data-study-doc]");
+        els.libraryList?.addEventListener(
+            "click",
+            event => {
+                const openButton = event.target.closest(
+                    "[data-open-pdf]"
+                );
 
-            if (openButton) openPDF(openButton.dataset.openPdf);
+                const studyButton = event.target.closest(
+                    "[data-study-doc]"
+                );
 
-            if (studyButton) {
-                selectDocumentForStudy(studyButton.dataset.studyDoc);
+                if (openButton) {
+                    openPDF(openButton.dataset.openPdf);
+                }
+
+                if (studyButton) {
+                    selectDocumentForStudy(
+                        studyButton.dataset.studyDoc
+                    );
+                }
             }
-        });
+        );
 
-        els.resultsList?.addEventListener("click", event => {
-            const button = event.target.closest("[data-study-doc]");
+        els.resultsList?.addEventListener(
+            "click",
+            event => {
+                const button = event.target.closest(
+                    "[data-study-doc]"
+                );
 
-            if (button) {
-                selectDocumentForStudy(button.dataset.studyDoc);
+                if (button) {
+                    selectDocumentForStudy(
+                        button.dataset.studyDoc
+                    );
+                }
             }
-        });
+        );
 
-        els.studyDocument?.addEventListener("change", () => {
-            const selected = getSelectedDocuments();
+        els.studyDocument?.addEventListener(
+            "change",
+            () => {
+                const selected = getSelectedDocuments();
 
-            els.customTopic.value = selected.length === 1
-                ? selected[0].notes || ""
-                : "";
+                if (els.customTopic) {
+                    els.customTopic.value =
+                        selected.length === 1
+                            ? selected[0].notes || ""
+                            : "";
+                }
 
-            setStatus(
-                els.studyStatus,
-                `${selected.length} document(s) selected.`
-            );
-        });
+                updateSelectedDocumentsDisplay();
 
-        els.summarizeButton?.addEventListener("click", () => {
-            runStudyAction("summary");
-        });
+                setStatus(
+                    els.studyStatus,
+                    `${selected.length} document(s) selected.`
+                );
+            }
+        );
 
-        els.topicsButton?.addEventListener("click", () => {
-            runStudyAction("topics");
-        });
+        els.summarizeButton?.addEventListener(
+            "click",
+            () => runStudyAction("summary")
+        );
 
-        els.testButton?.addEventListener("click", showTestConfiguration);
+        els.topicsButton?.addEventListener(
+            "click",
+            () => runStudyAction("topics")
+        );
+
+        els.testButton?.addEventListener(
+            "click",
+            showTestConfiguration
+        );
 
         els.saveTopicButton?.addEventListener(
             "click",
             saveAdditionalInformation
         );
 
-        els.beginTestButton?.addEventListener("click", beginTest);
+        els.beginTestButton?.addEventListener(
+            "click",
+            beginTest
+        );
 
-        els.previousQuestionButton?.addEventListener("click", () => {
-            goToQuestion(currentQuestionIndex - 1);
-        });
+        els.previousQuestionButton?.addEventListener(
+            "click",
+            () => goToQuestion(currentQuestionIndex - 1)
+        );
 
-        els.nextQuestionButton?.addEventListener("click", () => {
-            goToQuestion(currentQuestionIndex + 1);
-        });
+        els.nextQuestionButton?.addEventListener(
+            "click",
+            () => goToQuestion(currentQuestionIndex + 1)
+        );
 
-        els.questionPalette?.addEventListener("click", event => {
-            const button = event.target.closest("[data-question-index]");
+        els.questionPalette?.addEventListener(
+            "click",
+            event => {
+                const button = event.target.closest(
+                    "[data-question-index]"
+                );
 
-            if (button) {
-                goToQuestion(Number(button.dataset.questionIndex));
-            }
-        });
-
-        els.questionContainer?.addEventListener("change", () => {
-            saveCurrentAnswer();
-            renderQuestionPalette();
-        });
-
-        els.questionContainer?.addEventListener("input", event => {
-            if (event.target.id === "descriptiveAnswer") {
-                const question = examQuestions[currentQuestionIndex];
-
-                if (question) {
-                    question.userAnswer = event.target.value;
-                    renderQuestionPalette();
+                if (button) {
+                    goToQuestion(
+                        Number(button.dataset.questionIndex)
+                    );
                 }
             }
-        });
+        );
 
-        els.submitTestButton?.addEventListener("click", () => {
-            submitExam(false);
-        });
+        els.questionContainer?.addEventListener(
+            "change",
+            () => {
+                saveCurrentAnswer();
+                renderQuestionPalette();
+            }
+        );
 
-        els.reviewTestButton?.addEventListener("click", reviewExam);
+        els.questionContainer?.addEventListener(
+            "input",
+            event => {
+                if (
+                    event.target.id === "descriptiveAnswer"
+                ) {
+                    const question =
+                        examQuestions[currentQuestionIndex];
 
-        els.newTestButton?.addEventListener("click", startNewTest);
+                    if (question) {
+                        question.userAnswer =
+                            event.target.value;
+
+                        renderQuestionPalette();
+                    }
+                }
+            }
+        );
+
+        els.submitTestButton?.addEventListener(
+            "click",
+            () => submitExam(false)
+        );
+
+        els.reviewTestButton?.addEventListener(
+            "click",
+            reviewExam
+        );
+
+        els.newTestButton?.addEventListener(
+            "click",
+            startNewTest
+        );
     }
 
     /* =====================================================
@@ -1646,6 +2345,7 @@ ${doc.text || ""}${notes}
 
         try {
             db = await openDatabase();
+
             documents = await getAllDocuments();
 
             renderLibrary();
@@ -1655,8 +2355,13 @@ ${doc.text || ""}${notes}
                 `Library ready. ${documents.length} document(s) loaded.`
             );
 
+            updateSelectedDocumentsDisplay();
+
         } catch (error) {
-            console.error("DocuFind AI database error:", error);
+            console.error(
+                "DocuFind AI database error:",
+                error
+            );
 
             setStatus(
                 els.uploadStatus,
@@ -1667,7 +2372,10 @@ ${doc.text || ""}${notes}
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
+        document.addEventListener(
+            "DOMContentLoaded",
+            init
+        );
     } else {
         init();
     }
