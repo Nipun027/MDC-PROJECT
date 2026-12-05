@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,13 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <meta name="description"
-          content="DocuFind AI uses AI-powered semantic search to find and organize personal documents.">
+          content="DocuFind AI - Personal document search and study assistant">
 
-    <title>DocuFind AI | AI Personal Document Search</title>
+    <title>DocuFind AI | Personal Document Search</title>
 
     <link rel="stylesheet" href="style.css">
 
-    <!-- PDF Support -->
+    <!-- PDF.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
     <!-- DOCX Support -->
@@ -23,146 +24,137 @@
 
 <body>
 
-    <header class="app-header">
-        <div class="brand">
-            <div class="brand-icon">D</div>
+<header class="app-header">
+    <div class="brand">
+        <div class="brand-icon">D</div>
+        <div>
+            <h1>DocuFind AI</h1>
+            <p>Personal Document Search & Study Assistant</p>
+        </div>
+    </div>
+
+    <div class="header-status">
+        <span class="status-dot"></span>
+        Local Processing
+    </div>
+</header>
+
+<main class="container">
+
+    <section class="hero">
+        <h2>Your Personal Document Intelligence System</h2>
+        <p>
+            Search documents, organize your library, prepare study notes
+            and practise university-style examinations.
+        </p>
+    </section>
+
+    <!-- SEARCH SECTION -->
+    <section class="search-section">
+        <div class="section-heading">
             <div>
-                <h1>DocuFind AI</h1>
-                <p>AI Personal Document Search</p>
+                <h2>Search Documents</h2>
+                <p>Find information inside your indexed documents.</p>
             </div>
         </div>
 
-        <div class="header-status">
-            <span class="status-dot"></span>
-            <span>Personal Workspace</span>
-        </div>
-    </header>
-
-    <main class="container">
-
-        <section class="hero">
-            <p class="eyebrow">YOUR PERSONAL AI DOCUMENT ASSISTANT</p>
-
-            <h2>Find information by meaning, not just words.</h2>
-
-            <p class="hero-description">
-                Search your documents intelligently using AI.
-                Discover related information, explore document
-                similarities and organize your personal collection.
-            </p>
-        </section>
-
-        <section class="search-section">
-
-            <form id="searchForm" class="search-form">
-
-                <label for="searchInput" class="visually-hidden">
-                    Search your documents
-                </label>
-
-                <input
-                    type="search"
-                    id="searchInput"
-                    placeholder="Ask a question or search by meaning..."
-                    autocomplete="off"
-                >
-
-                <button type="submit" id="searchButton">
-                    Search
-                </button>
-
-            </form>
-
-            <div class="search-options">
-
-                <label class="checkbox-option">
-                    <input type="checkbox" id="contentSearch" checked>
-                    Search inside document content
-                </label>
-
-                <label class="checkbox-option">
-                    <input type="checkbox" id="fuzzySearch">
-                    Allow approximate matches
-                </label>
-
-            </div>
-
-            <div class="ai-feature-info">
-                <p>
-                    <strong>AI Search:</strong>
-                    Semantic search finds information based on meaning
-                    and context.
-                </p>
-
-                <p>
-                    <strong>Similarity Analysis:</strong>
-                    Matching documents can be ranked using similarity scores.
-                </p>
-            </div>
-
-        </section>
-
-        <section class="upload-section">
-
-            <div class="section-heading">
-                <div>
-                    <h3>Add documents</h3>
-                    <p>Select files or choose a folder to index.</p>
-                </div>
-            </div>
-
-            <div class="upload-actions">
-
-                <label for="fileInput" class="button button-primary">
-                    Select Files
-                </label>
-
-                <input
-                    type="file"
-                    id="fileInput"
-                    accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.htm,.log"
-                    multiple
-                    hidden
-                >
-
-                <label for="folderInput" class="button button-secondary">
-                    Select Folder
-                </label>
-
-                <input
-                    type="file"
-                    id="folderInput"
-                    webkitdirectory
-                    directory
-                    multiple
-                    hidden
-                >
-
-            </div>
-
-            <p class="privacy-note">
-                Documents selected here are processed by your browser.
-                They are not automatically uploaded to a server by this page.
-            </p>
-
-            <div
-                id="uploadStatus"
-                class="status-message"
-                role="status"
-                aria-live="polite"
+        <form id="searchForm" class="search-form">
+            <input
+                type="search"
+                id="searchInput"
+                placeholder="Search by document name or content..."
+                autocomplete="off"
             >
-                No documents selected.
+
+            <button type="submit" class="button button-primary">
+                Search
+            </button>
+        </form>
+
+        <div class="search-options">
+            <label class="checkbox-option">
+                <input type="checkbox" id="contentSearch" checked>
+                Search document content
+            </label>
+
+            <label class="checkbox-option">
+                <input type="checkbox" id="fuzzySearch">
+                Enable approximate matching
+            </label>
+        </div>
+
+        <p id="searchMessage" class="status-message">
+            Enter a search term to get started.
+        </p>
+
+        <div class="section-heading subsection-heading">
+            <h3>Search Results</h3>
+            <span id="resultCount">0</span>
+        </div>
+
+        <div id="resultsList" class="results-list">
+            <div class="empty-state">
+                <p>Your search results will appear here.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- UPLOAD SECTION -->
+    <section class="upload-section">
+        <div class="section-heading">
+            <div>
+                <h2>Add Documents</h2>
+                <p>Upload individual files or an entire folder.</p>
+            </div>
+        </div>
+
+        <div class="upload-actions">
+            <label for="fileInput" class="button button-primary">
+                Select Multiple Files
+            </label>
+
+            <input
+                type="file"
+                id="fileInput"
+                accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.htm,.log"
+                multiple
+                hidden
+            >
+
+            <label for="folderInput" class="button button-secondary">
+                Select Folder
+            </label>
+
+            <input
+                type="file"
+                id="folderInput"
+                webkitdirectory
+                directory
+                multiple
+                hidden
+            >
+        </div>
+
+        <p class="privacy-note">
+            Your documents are processed and stored in this browser.
+            They are not uploaded to an external AI service.
+        </p>
+
+        <p id="uploadStatus" class="status-message">
+            Select documents to begin.
+        </p>
+    </section>
+
+    <!-- LIBRARY SECTION -->
+    <section class="library-section" id="librarySection">
+        <div class="section-heading">
+            <div>
+                <h2>My Document Library</h2>
+                <p>Previously indexed documents are available here.</p>
             </div>
 
-        </section>
-
-        <section class="library-section">
-
-            <div class="section-heading">
-                <div>
-                    <h3>Your document library</h3>
-                    <p>Review documents indexed in this browser.</p>
-                </div>
+            <div class="library-heading-actions">
+                <span class="count-badge" id="documentCount">0</span>
 
                 <button
                     type="button"
@@ -172,171 +164,244 @@
                     Clear Library
                 </button>
             </div>
+        </div>
 
-            <div class="stats-grid">
-
-                <div class="stat-card">
-                    <span class="stat-label">Indexed Documents</span>
-                    <strong id="documentCount">0</strong>
-                </div>
-
-                <div class="stat-card">
-                    <span class="stat-label">Search Results</span>
-                    <strong id="resultCount">0</strong>
-                </div>
-
-                <div class="stat-card">
-                    <span class="stat-label">Storage</span>
-                    <strong>Browser</strong>
-                </div>
-
+        <div id="libraryList" class="library-list">
+            <div class="empty-state">
+                <h4>Your library is empty</h4>
+                <p>Select documents above to start building your library.</p>
             </div>
+        </div>
+    </section>
 
-            <div id="libraryList" class="library-list">
-                <div class="empty-state">
-                    <h4>Your library is empty</h4>
-                    <p>
-                        Select documents above to start building your library.
-                    </p>
-                </div>
+    <!-- STUDY ASSISTANT -->
+    <section class="study-section" id="studySection">
+
+        <div class="section-heading">
+            <div>
+                <h2>Study Assistant</h2>
+                <p>Generate summaries, identify exam topics and practise tests.</p>
             </div>
+        </div>
 
-        </section>
+        <div class="study-field">
+            <label for="studyDocument">Select Documents to Study</label>
 
-        <!-- PDF STUDY ASSISTANT -->
-        <section class="study-section">
+            <select id="studyDocument" multiple size="5">
+            </select>
 
-            <div class="section-heading">
-                <div>
-                    <h3>PDF Study Assistant</h3>
-                    <p>
-                        Summarize your documents, identify important topics,
-                        and prepare practice tests.
-                    </p>
-                </div>
+            <p class="field-help">
+                Hold Ctrl (Windows) while selecting to choose multiple documents.
+                You can also select previously indexed documents from your library.
+            </p>
+        </div>
+
+        <div class="study-field">
+            <label for="studyDetail">Summary Detail</label>
+
+            <select id="studyDetail">
+                <option value="short">Short Summary</option>
+                <option value="medium" selected>Detailed Summary</option>
+                <option value="long">Very Detailed Summary</option>
+            </select>
+        </div>
+
+        <div class="study-actions">
+            <button
+                type="button"
+                id="summarizeButton"
+                class="button button-primary"
+            >
+                Generate Summary
+            </button>
+
+            <button
+                type="button"
+                id="topicsButton"
+                class="button button-secondary"
+            >
+                Find Exam Topics
+            </button>
+
+            <button
+                type="button"
+                id="testButton"
+                class="button button-secondary"
+            >
+                Start Practice Test
+            </button>
+        </div>
+
+        <div class="study-field">
+            <label for="customTopic">Additional Study Notes</label>
+
+            <textarea
+                id="customTopic"
+                rows="4"
+                placeholder="Add your own notes or important information..."
+            ></textarea>
+
+            <button
+                type="button"
+                id="saveTopicButton"
+                class="button button-secondary"
+            >
+                Save Notes
+            </button>
+        </div>
+
+        <p id="studyStatus" class="status-message">
+            Select a document to begin.
+        </p>
+
+        <div id="studyOutput" class="study-output">
+            <div class="empty-state">
+                <p>Your study material will appear here.</p>
             </div>
+        </div>
+
+        <!-- TEST CONFIGURATION -->
+        <div id="testConfiguration" class="test-configuration" hidden>
+
+            <h3>Configure Your Examination</h3>
 
             <div class="study-field">
-                <label for="studyDocument">Select a document</label>
+                <label for="testMode">Question Type</label>
 
-                <select id="studyDocument">
-                    <option value="">Choose an indexed document</option>
+                <select id="testMode">
+                    <option value="mixed">Mixed University Exam</option>
+                    <option value="mcq">MCQ Test</option>
+                    <option value="statement">Statement-Based Test</option>
                 </select>
             </div>
 
-            <div class="study-actions">
-                <button
-                    type="button"
-                    id="summarizeButton"
-                    class="button button-primary"
-                >
-                    Summarize PDF
-                </button>
+            <div class="study-field">
+                <label for="testDifficulty">Difficulty</label>
 
-                <button
-                    type="button"
-                    id="topicsButton"
-                    class="button button-secondary"
-                >
-                    Find Exam Topics
-                </button>
-
-                <button
-                    type="button"
-                    id="testButton"
-                    class="button button-secondary"
-                >
-                    Generate Practice Test
-                </button>
+                <select id="testDifficulty">
+                    <option value="easy">Easy</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="hard">Hard</option>
+                </select>
             </div>
 
             <div class="study-field">
-                <label for="customTopic">Add Additional Topic Information</label>
+                <label for="questionCount">Number of Questions</label>
 
-                <textarea
-                    id="customTopic"
-                    rows="5"
-                    placeholder="Add your teacher's notes, syllabus details, important questions, or other information about this topic..."
-                ></textarea>
+                <select id="questionCount">
+                    <option value="5">5 Questions</option>
+                    <option value="10" selected>10 Questions</option>
+                    <option value="15">15 Questions</option>
+                    <option value="20">20 Questions</option>
+                </select>
+            </div>
 
-                <p class="field-help">
-                    You can add more information whenever you want.
-                    It will be used when generating summaries and practice tests.
-                </p>
+            <div class="study-field">
+                <label for="testDuration">Examination Duration</label>
+
+                <select id="testDuration">
+                    <option value="10">10 Minutes</option>
+                    <option value="20" selected>20 Minutes</option>
+                    <option value="30">30 Minutes</option>
+                    <option value="60">60 Minutes</option>
+                </select>
+            </div>
+
+            <button
+                type="button"
+                id="beginTestButton"
+                class="button button-primary"
+            >
+                Begin Examination
+            </button>
+        </div>
+
+        <!-- EXAMINATION AREA -->
+        <div id="examArea" class="exam-area" hidden>
+
+            <div class="exam-header">
+                <h3>Practice Examination</h3>
+                <div id="examTimer" class="exam-timer">20:00</div>
+            </div>
+
+            <div class="exam-progress">
+                <span id="examProgress">Question 1</span>
+                <span id="examMarks">0 Marks</span>
+            </div>
+
+            <div id="questionPalette" class="question-palette"></div>
+
+            <div id="questionContainer" class="question-container"></div>
+
+            <div class="exam-navigation">
+                <button
+                    type="button"
+                    id="previousQuestionButton"
+                    class="button button-secondary"
+                >
+                    Previous
+                </button>
 
                 <button
                     type="button"
-                    id="saveTopicButton"
+                    id="nextQuestionButton"
                     class="button button-primary"
                 >
-                    Save Additional Information
+                    Next
+                </button>
+
+                <button
+                    type="button"
+                    id="submitTestButton"
+                    class="button button-danger"
+                >
+                    Submit Test
                 </button>
             </div>
+        </div>
 
-            <div
-                id="studyStatus"
-                class="status-message"
-                role="status"
-                aria-live="polite"
+        <!-- TEST RESULTS -->
+        <div id="testResults" class="test-results" hidden>
+            <h3>Examination Results</h3>
+            <div id="testResultContent"></div>
+
+            <button
+                type="button"
+                id="reviewTestButton"
+                class="button button-secondary"
             >
-                Select a document to begin.
-            </div>
+                Review Answers
+            </button>
 
-            <div
-                id="studyOutput"
-                class="study-output"
-                aria-live="polite"
-            ></div>
-
-        </section>
-        <!-- END PDF STUDY ASSISTANT -->
-
-        <section class="results-section">
-
-            <div class="section-heading">
-                <div>
-                    <h3>Search results</h3>
-                    <p>
-                        Discover relevant documents and their similarity scores.
-                    </p>
-                </div>
-            </div>
-
-            <div
-                id="searchMessage"
-                class="status-message"
-                role="status"
-                aria-live="polite"
+            <button
+                type="button"
+                id="newTestButton"
+                class="button button-primary"
             >
-                Enter a search term to get started.
-            </div>
+                Start New Test
+            </button>
+        </div>
 
-            <div id="resultsList" class="results-list">
-                <div class="empty-state">
-                    <p>Your search results will appear here.</p>
-                </div>
-            </div>
+    </section>
 
-        </section>
+</main>
 
-    </main>
+<footer class="app-footer">
+    <p>DocuFind AI — Personal Document Search & Study Assistant</p>
+    <p>Local document processing prototype</p>
+</footer>
 
-    <footer class="app-footer">
-        <p>DocuFind AI — AI Personal Document Search</p>
-        <p>
-            Semantic Search | Similarity Analysis | Intelligent Document Discovery
-        </p>
-    </footer>
+<script>
+    if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+</script>
 
-    <script>
-        if (window.pdfjsLib) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc =
-                "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-        }
-    </script>
+<script src="app.js"></script>
 
-    <script src="app.js"></script>
-    <script type="module" src="semantic.js"></script>
+<!-- Keep the existing semantic search module -->
+<script type="module" src="semantic.js"></script>
 
 </body>
 </html>
