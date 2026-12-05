@@ -159,7 +159,6 @@
         <section class="library-section">
 
             <div class="section-heading">
-
                 <div>
                     <h3>Your document library</h3>
                     <p>Review documents indexed in this browser.</p>
@@ -172,7 +171,6 @@
                 >
                     Clear Library
                 </button>
-
             </div>
 
             <div class="stats-grid">
@@ -204,6 +202,94 @@
             </div>
 
         </section>
+
+        <!-- PDF STUDY ASSISTANT -->
+        <section class="study-section">
+
+            <div class="section-heading">
+                <div>
+                    <h3>PDF Study Assistant</h3>
+                    <p>
+                        Summarize your documents, identify important topics,
+                        and prepare practice tests.
+                    </p>
+                </div>
+            </div>
+
+            <div class="study-field">
+                <label for="studyDocument">Select a document</label>
+
+                <select id="studyDocument">
+                    <option value="">Choose an indexed document</option>
+                </select>
+            </div>
+
+            <div class="study-actions">
+                <button
+                    type="button"
+                    id="summarizeButton"
+                    class="button button-primary"
+                >
+                    Summarize PDF
+                </button>
+
+                <button
+                    type="button"
+                    id="topicsButton"
+                    class="button button-secondary"
+                >
+                    Find Exam Topics
+                </button>
+
+                <button
+                    type="button"
+                    id="testButton"
+                    class="button button-secondary"
+                >
+                    Generate Practice Test
+                </button>
+            </div>
+
+            <div class="study-field">
+                <label for="customTopic">Add Additional Topic Information</label>
+
+                <textarea
+                    id="customTopic"
+                    rows="5"
+                    placeholder="Add your teacher's notes, syllabus details, important questions, or other information about this topic..."
+                ></textarea>
+
+                <p class="field-help">
+                    You can add more information whenever you want.
+                    It will be used when generating summaries and practice tests.
+                </p>
+
+                <button
+                    type="button"
+                    id="saveTopicButton"
+                    class="button button-primary"
+                >
+                    Save Additional Information
+                </button>
+            </div>
+
+            <div
+                id="studyStatus"
+                class="status-message"
+                role="status"
+                aria-live="polite"
+            >
+                Select a document to begin.
+            </div>
+
+            <div
+                id="studyOutput"
+                class="study-output"
+                aria-live="polite"
+            ></div>
+
+        </section>
+        <!-- END PDF STUDY ASSISTANT -->
 
         <section class="results-section">
 
