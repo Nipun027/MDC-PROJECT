@@ -82,9 +82,21 @@
             </label>
         </div>
 
-        <p id="searchMessage" class="status-message">
+        <p id="searchMessage" class="status-message" aria-live="polite">
             Enter a search term to get started.
         </p>
+
+        <!-- Semantic search status: updated by JavaScript when connected -->
+        <div
+            id="semanticStatus"
+            class="semantic-status"
+            role="status"
+            aria-live="polite"
+            hidden
+        >
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="semanticStatusText">Semantic search status</span>
+        </div>
 
         <div class="section-heading subsection-heading">
             <h3>Search Results</h3>
@@ -139,7 +151,7 @@
             They are not uploaded to an external AI service.
         </p>
 
-        <p id="uploadStatus" class="status-message">
+        <p id="uploadStatus" class="status-message" aria-live="polite">
             Select documents to begin.
         </p>
     </section>
@@ -249,11 +261,11 @@
             </button>
         </div>
 
-        <p id="studyStatus" class="status-message">
+        <p id="studyStatus" class="status-message" aria-live="polite">
             Select a document to begin.
         </p>
 
-        <div id="studyOutput" class="study-output">
+        <div id="studyOutput" class="study-output" aria-live="polite">
             <div class="empty-state">
                 <p>Your study material will appear here.</p>
             </div>
@@ -399,7 +411,7 @@
 
 <script src="app.js"></script>
 
-<!-- Keep the existing semantic search module -->
+<!-- Semantic search module -->
 <script type="module" src="semantic.js"></script>
 
 </body>
