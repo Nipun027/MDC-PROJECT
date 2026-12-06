@@ -1,7 +1,6 @@
-
 /* =========================================================
    DOCUFIND AI — APP.JS
-   Local Processing + OCR Version
+   Local Processing + OCR + Semantic Search
    ========================================================= */
 
 (() => {
@@ -23,6 +22,8 @@
         libraryList: $("libraryList"),
         resultsList: $("resultsList"),
         searchMessage: $("searchMessage"),
+        semanticStatus: $("semanticStatus"),
+        semanticStatusText: $("semanticStatusText"),
 
         studySection: $("studySection"),
         studyDocument: $("studyDocument"),
@@ -87,6 +88,16 @@
 
         element.textContent = message;
         element.style.color = isError ? "#b91c1c" : "";
+    }
+
+    function setSemanticStatus(message, visible = true) {
+        if (els.semanticStatusText) {
+            els.semanticStatusText.textContent = message;
+        }
+
+        if (els.semanticStatus) {
+            els.semanticStatus.hidden = !visible;
+        }
     }
 
     function escapeHTML(value = "") {
@@ -254,7 +265,6 @@
 
     async function recognizeImageText(imageSource) {
         const worker = await getOCRWorker();
-
         const result = await worker.recognize(imageSource);
 
         return result.data.text || "";
@@ -279,9 +289,7 @@
                 canvas.height = imageBitmap.height;
 
                 const context = canvas.getContext("2d");
-
                 context.drawImage(imageBitmap, 0, 0);
-
             } else {
                 objectURL = URL.createObjectURL(file);
 
@@ -297,14 +305,10 @@
                 canvas.height = image.naturalHeight;
 
                 const context = canvas.getContext("2d");
-
                 context.drawImage(image, 0, 0);
             }
 
-            return (
-                await recognizeImageText(canvas)
-            ).trim();
-
+            return (await recognizeImageText(canvas)).trim();
         } finally {
             if (imageBitmap) {
                 imageBitmap.close();
@@ -350,7 +354,6 @@
             }).promise;
 
             return await recognizeImageText(canvas);
-
         } finally {
             canvas.width = 0;
             canvas.height = 0;
@@ -378,7 +381,6 @@
             pageNumber++
         ) {
             const page = await pdf.getPage(pageNumber);
-
             const content = await page.getTextContent();
 
             const nativeText = content.items
@@ -398,7 +400,6 @@
                     ocrText.trim() ||
                     `[No readable text found on PDF page ${pageNumber}]`
                 );
-
             } else {
                 pages.push(nativeText);
             }
@@ -453,9 +454,7 @@
        ===================================================== */
 
     function createSelectedFilesPanel() {
-        if (!els.studyDocument) return;
-
-        if (selectedFilesPanel) return;
+        if (!els.studyDocument || selectedFilesPanel) return;
 
         selectedFilesPanel = $("selectedFilesInfo");
 
@@ -687,18 +686,8 @@
         );
 
         const supported = [
-            "pdf",
-            "docx",
-            "txt",
-            "md",
-            "csv",
-            "json",
-            "html",
-            "htm",
-            "log",
-            "jpg",
-            "jpeg",
-            "png"
+            "pdf", "docx", "txt", "md", "csv", "json",
+            "html", "htm", "log", "jpg", "jpeg", "png"
         ];
 
         for (const file of files) {
@@ -732,16 +721,11 @@
                     type: file.type || extension,
                     size: file.size,
                     text: text || "",
-
                     file: [
-                        "pdf",
-                        "jpg",
-                        "jpeg",
-                        "png"
+                        "pdf", "jpg", "jpeg", "png"
                     ].includes(extension)
                         ? file
                         : null,
-
                     notes: "",
                     addedAt: new Date().toISOString()
                 };
@@ -750,7 +734,6 @@
 
                 documents.push(documentData);
                 added++;
-
             } catch (error) {
                 console.error(
                     "File processing error:",
@@ -774,11 +757,7 @@
             message += ` Failed ${failed}. Check Console for details.`;
         }
 
-        setStatus(
-            els.uploadStatus,
-            message,
-            failed > 0
-        );
+        setStatus(els.uploadStatus, message, failed > 0);
     }
 
     /* =====================================================
@@ -799,7 +778,6 @@
         }
 
         const url = URL.createObjectURL(doc.file);
-
         const newWindow = window.open(url, "_blank");
 
         if (!newWindow) {
@@ -817,7 +795,7 @@
     }
 
     /* =====================================================
-       SEARCH
+       KEYWORD SEARCH — FALLBACK
        ===================================================== */
 
     function scoreDocument(doc, query) {
@@ -875,6 +853,10 @@
         return score;
     }
 
+    /* =====================================================
+       SEARCH RESULTS DISPLAY
+       ===================================================== */
+
     function renderSearchResults(results, query) {
         if (!els.resultsList) return;
 
@@ -920,8 +902,8 @@
                     </p>
 
                     <p>
-                        <strong>Keyword match score:</strong>
-                        ${score}
+                        <strong>Relevance score:</strong>
+                        ${score}${typeof score === "number" && score <= 100 ? "%" : ""}
                     </p>
 
                     <p>
@@ -943,7 +925,11 @@
         }).join("");
     }
 
-    function performSearch(event) {
+    /* =====================================================
+       SEARCH — SEMANTIC + KEYWORD FALLBACK
+       ===================================================== */
+
+    async function performSearch(event) {
         if (event) event.preventDefault();
 
         const query = els.searchInput
@@ -955,6 +941,8 @@
                 els.searchMessage,
                 "Enter a search term to get started."
             );
+
+            setSemanticStatus("", false);
 
             if (els.resultsList) {
                 els.resultsList.innerHTML = `
@@ -971,20 +959,79 @@
             return;
         }
 
-        const results = documents
-            .map(doc => ({
-                doc,
-                score: scoreDocument(doc, query)
-            }))
-            .filter(item => item.score > 0)
-            .sort((a, b) => b.score - a.score);
+        if (!documents.length) {
+            setStatus(
+                els.searchMessage,
+                "Your library is empty. Upload documents before searching."
+            );
 
-        setStatus(
-            els.searchMessage,
-            `Search completed. Showing ${results.length} matching document(s).`
-        );
+            setSemanticStatus("", false);
 
-        renderSearchResults(results, query);
+            if (els.resultsList) {
+                els.resultsList.innerHTML = `
+                    <div class="empty-state">
+                        <p>Upload documents to search your library.</p>
+                    </div>
+                `;
+            }
+
+            if (els.resultCount) {
+                els.resultCount.textContent = "0";
+            }
+
+            return;
+        }
+
+        setStatus(els.searchMessage, "Searching your library...");
+        setSemanticStatus("Loading semantic search model…");
+
+        try {
+            if (typeof window.semanticSearchDocuments !== "function") {
+                throw new Error("Semantic search module is not available.");
+            }
+
+            const semanticResults = await window.semanticSearchDocuments(
+                query,
+                documents
+            );
+
+            const results = semanticResults.map(item => ({
+                doc: item.document,
+                score: item.score
+            }));
+
+            setStatus(
+                els.searchMessage,
+                `Semantic search completed. Showing ${results.length} matching document(s).`
+            );
+
+            setSemanticStatus(
+                "Semantic search is active. Results are ranked by meaning similarity."
+            );
+
+            renderSearchResults(results, query);
+        } catch (error) {
+            console.error("Semantic search error:", error);
+
+            const results = documents
+                .map(doc => ({
+                    doc,
+                    score: scoreDocument(doc, query)
+                }))
+                .filter(item => item.score > 0)
+                .sort((a, b) => b.score - a.score);
+
+            setStatus(
+                els.searchMessage,
+                `Semantic search could not run. Showing ${results.length} keyword match(es) instead.`
+            );
+
+            setSemanticStatus(
+                "Semantic search unavailable. Keyword search fallback is active."
+            );
+
+            renderSearchResults(results, query);
+        }
     }
 
     /* =====================================================
@@ -1156,7 +1203,6 @@ ${doc.text || ""}${notes}
             .slice(0, 10);
 
         const headings = extractPossibleHeadings(cleanText);
-
         const output = [];
 
         if (headings.length) {
@@ -1292,7 +1338,6 @@ ${doc.text || ""}${notes}
                 summarizeText(text, detail),
                 selectedDocuments
             );
-
         } else if (action === "topics") {
             showStudyOutput(
                 "Important / Recurring Exam Topics",
@@ -1338,7 +1383,6 @@ ${doc.text || ""}${notes}
                 els.studyStatus,
                 `Notes saved for ${selectedDocuments.length} document(s).`
             );
-
         } catch (error) {
             console.error(error);
 
@@ -1544,7 +1588,6 @@ ${doc.text || ""}${notes}
 
                 if (questions.length >= requestedCount) break;
             }
-
         } else if (mode === "statement") {
             for (
                 let i = 0;
@@ -1568,7 +1611,6 @@ ${doc.text || ""}${notes}
 
                 if (questions.length >= requestedCount) break;
             }
-
         } else {
             const types = [
                 "mcq",
@@ -1584,7 +1626,6 @@ ${doc.text || ""}${notes}
                 index < shuffledSentences.length
             ) {
                 const sentence = shuffledSentences[index];
-
                 const type =
                     types[questions.length % types.length];
 
@@ -1592,7 +1633,6 @@ ${doc.text || ""}${notes}
                     addQuestion(
                         createMCQ(sentence, sentences, difficulty)
                     );
-
                 } else if (type === "statement") {
                     addQuestion(
                         createStatementQuestion(
@@ -1600,16 +1640,10 @@ ${doc.text || ""}${notes}
                             sentences
                         )
                     );
-
                 } else if (type === "short") {
-                    addQuestion(
-                        createShortQuestion(sentence)
-                    );
-
+                    addQuestion(createShortQuestion(sentence));
                 } else {
-                    addQuestion(
-                        createLongQuestion(sentence)
-                    );
+                    addQuestion(createLongQuestion(sentence));
                 }
 
                 index++;
@@ -1747,7 +1781,6 @@ ${doc.text || ""}${notes}
 
     function startExamTimer() {
         stopExamTimer();
-
         updateTimerDisplay();
 
         examTimerInterval = setInterval(() => {
@@ -1757,7 +1790,6 @@ ${doc.text || ""}${notes}
             }
 
             examTimeRemaining--;
-
             updateTimerDisplay();
 
             if (examTimeRemaining <= 0) {
@@ -1799,7 +1831,6 @@ ${doc.text || ""}${notes}
             question.userAnswer = selected
                 ? Number(selected.value)
                 : null;
-
         } else {
             const textarea = $("descriptiveAnswer");
 
@@ -1886,7 +1917,6 @@ ${doc.text || ""}${notes}
                     </label>
                 `
             ).join("");
-
         } else {
             answerHTML = `
                 <textarea
@@ -1913,7 +1943,6 @@ ${doc.text || ""}${notes}
                         ${escapeHTML(question.correctStatement)}
                     </p>
                 `;
-
             } else if (
                 question.type === "short" ||
                 question.type === "long"
@@ -1924,7 +1953,6 @@ ${doc.text || ""}${notes}
                         ${escapeHTML(question.sourceSentence)}
                     </p>
                 `;
-
             } else {
                 reviewHTML = `
                     <p>
@@ -1966,13 +1994,11 @@ ${doc.text || ""}${notes}
                     "beforeend",
                     `<p class="review-correct">Correct answer</p>`
                 );
-
             } else if (result === false) {
                 els.questionContainer.insertAdjacentHTML(
                     "beforeend",
                     `<p class="review-incorrect">Incorrect answer</p>`
                 );
-
             } else {
                 els.questionContainer.insertAdjacentHTML(
                     "beforeend",
@@ -2026,7 +2052,6 @@ ${doc.text || ""}${notes}
         }
 
         currentQuestionIndex = index;
-
         renderExam();
     }
 
@@ -2054,22 +2079,17 @@ ${doc.text || ""}${notes}
                 if (question.userAnswer === null) {
                     question.result = false;
                     unansweredCount++;
-
                 } else if (
                     question.userAnswer === question.answer
                 ) {
                     question.result = true;
-
                     obtainedMarks += question.marks;
                     objectiveObtained += question.marks;
-
                     correctCount++;
-
                 } else {
                     question.result = false;
                     incorrectCount++;
                 }
-
             } else if (question.type === "statement") {
                 descriptiveCount++;
 
@@ -2083,15 +2103,11 @@ ${doc.text || ""}${notes}
                 if (!selectedOption) {
                     unansweredCount++;
                 }
-
             } else {
                 descriptiveCount++;
-
                 question.result = null;
 
-                if (
-                    !String(question.userAnswer || "").trim()
-                ) {
+                if (!String(question.userAnswer || "").trim()) {
                     unansweredCount++;
                 }
             }
@@ -2103,9 +2119,7 @@ ${doc.text || ""}${notes}
         );
 
         const percentage = objectiveMaximum > 0
-            ? (
-                objectiveObtained / objectiveMaximum
-            ) * 100
+            ? (objectiveObtained / objectiveMaximum) * 100
             : 0;
 
         return {
@@ -2134,9 +2148,7 @@ ${doc.text || ""}${notes}
         saveCurrentAnswer();
 
         examSubmitted = true;
-
         stopExamTimer();
-
         lastExamResults = evaluateExam();
 
         els.examArea.hidden = true;
@@ -2281,7 +2293,6 @@ ${doc.text || ""}${notes}
                     await deleteAllDocuments();
 
                     documents = [];
-
                     renderLibrary();
 
                     if (els.resultsList) {
@@ -2306,16 +2317,13 @@ ${doc.text || ""}${notes}
 
                     stopExamTimer();
 
-                    setStatus(
-                        els.uploadStatus,
-                        "Library cleared."
-                    );
-
+                    setStatus(els.uploadStatus, "Library cleared.");
                     setStatus(
                         els.studyStatus,
                         "Select a document to begin."
                     );
 
+                    setSemanticStatus("", false);
                 } catch (error) {
                     console.error(error);
 
@@ -2478,16 +2486,12 @@ ${doc.text || ""}${notes}
         els.questionContainer?.addEventListener(
             "input",
             event => {
-                if (
-                    event.target.id === "descriptiveAnswer"
-                ) {
+                if (event.target.id === "descriptiveAnswer") {
                     const question =
                         examQuestions[currentQuestionIndex];
 
                     if (question) {
-                        question.userAnswer =
-                            event.target.value;
-
+                        question.userAnswer = event.target.value;
                         renderQuestionPalette();
                     }
                 }
@@ -2519,7 +2523,6 @@ ${doc.text || ""}${notes}
 
         try {
             db = await openDatabase();
-
             documents = await getAllDocuments();
 
             renderLibrary();
@@ -2530,7 +2533,6 @@ ${doc.text || ""}${notes}
             );
 
             updateSelectedDocumentsDisplay();
-
         } catch (error) {
             console.error(
                 "DocuFind AI database error:",
@@ -2553,5 +2555,4 @@ ${doc.text || ""}${notes}
     } else {
         init();
     }
-
 })();
